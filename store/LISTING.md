@@ -1,5 +1,7 @@
 # Chrome Web Store listing
 
+Item ID `hnganihdjhglhignhnpgongplidbclol`: https://chromewebstore.google.com/detail/hnganihdjhglhignhnpgongplidbclol. https://thecodedrift.github.io/tablature/ redirects there.
+
 Everything the developer dashboard asks for, ready to paste. Images are in this
 folder and are rebuilt with `npm run store:assets`. The package is built with
 `npm run package:store` (writes `dist/tablature-<version>-store.zip`).
