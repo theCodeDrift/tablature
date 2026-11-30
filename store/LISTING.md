@@ -40,7 +40,7 @@ Chrome saves and syncs tab groups by itself, which can bring back copies of grou
 - Store icon: `icons/icon128.png` (128x128, 96px artwork with transparent padding)
 - Screenshots (1280x800): `screenshot-1-strip.png`, `screenshot-2-rules.png`, `screenshot-3-machines.png`
 - Small promo tile (440x280): `promo-small-440x280.png`
-- Marquee promo tile: optional, not provided
+- Marquee promo tile (1400x560): `promo-marquee-1400x560.png`
 
 **Official URL:** none (needs a verified site in Search Console)
 **Homepage URL:** https://github.com/theCodeDrift/tablature
