@@ -180,6 +180,30 @@ await check("navigating a grouped tab off its rule takes it out of the group", a
   await until("nav→dev again", async () => ((await groupOf("github.com/nav")) === "dev" ? true : await allTabs()));
 });
 
+await check("a link opened from a grouped tab leaves the group when it navigates off its rule", async () => {
+  const page = await ctx.newPage();
+  await page.goto("https://github.com/opener");
+  await until("opener→dev", async () => ((await groupOf("github.com/opener")) === "dev" ? true : await allTabs()));
+  // Chrome puts a tab opened from a grouped tab into the opener's group itself.
+  const [child] = await Promise.all([
+    ctx.waitForEvent("page"),
+    page.evaluate(() => {
+      const a = Object.assign(document.createElement("a"), { href: "https://github.com/child", target: "_blank" });
+      document.body.append(a);
+      a.click();
+    }),
+  ]);
+  await until("child→dev", async () => ((await groupOf("github.com/child")) === "dev" ? true : await allTabs()));
+  const id = (await allTabs()).find((t) => t.url?.includes("github.com/child")).id;
+  await new Promise((r) => setTimeout(r, 600));
+  const { overrides = [] } = await ev(() => chrome.storage.session.get("overrides"));
+  if (overrides.includes(id)) throw new Error("Chrome's grouping was recorded as a manual move");
+  await child.goto("https://elsewhere.test/from-child");
+  await until("child left dev", async () => ((await allTabs()).find((t) => t.id === id)?.g === null ? true : await allTabs()));
+  await child.close();
+  await page.close();
+});
+
 // 3. Duplicate same-name groups merge.
 await check("same-name groups merge (case/space-insensitive)", async () => {
   const a = await open("https://example.net/1");
