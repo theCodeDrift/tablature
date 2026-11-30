@@ -1,5 +1,5 @@
 // Renders the Chrome Web Store images into store/: three 1280x800
-// screenshots and the 440x280 small promo tile. The settings page and popup
+// screenshots, the 440x280 small promo tile and the 1400x560 marquee tile. The settings page and popup
 // shots come from the real extension, loaded in Playwright's Chromium with
 // sample groups, rules and another machine's snapshot.
 //
@@ -161,6 +161,20 @@ await page.setContent(`<style>${css}
   .tile p { font-size: 20px; line-height: 1.35; color: #cbd5e1; }
 </style><div class="tile">${brand}<p>Tab groups by site, one per name, on every computer.</p></div>`);
 await page.screenshot({ path: path.join(out, "promo-small-440x280.png") });
+
+// Marquee promo tile: the brand and pitch beside the sorted tab strip.
+await page.setViewportSize({ width: 1400, height: 560 });
+await page.setContent(`<style>${css}${stripCss}
+  .marquee { width: 1400px; height: 560px; display: grid; grid-template-columns: 470px 1fr; align-items: center; gap: 56px; padding: 0 80px; overflow: hidden;
+             background: radial-gradient(circle at 88% 12%, #1e3a5f 0, #111827 58%); }
+  .marquee .brand { margin-bottom: 26px; font-size: 52px; font-weight: 700; color: #fff; }
+  .marquee .brand svg { width: 80px; height: 80px; }
+  .marquee p { font-size: 28px; line-height: 1.35; color: #cbd5e1; }
+  .marquee .strips { width: 714px; }
+</style><div class="marquee"><div>${brand}<p>Tab groups by site, one per name, on every computer.</p></div>${stripVisual}</div>`);
+const marqueeOver = await page.evaluate(() => document.querySelector(".strips").getBoundingClientRect().bottom > 560);
+if (marqueeOver) throw new Error("marquee: tab strip runs off the bottom");
+await page.screenshot({ path: path.join(out, "promo-marquee-1400x560.png") });
 
 await ctx.close();
 fs.rmSync(userDir, { recursive: true, force: true });
