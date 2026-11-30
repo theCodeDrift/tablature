@@ -68,7 +68,7 @@ Tablature organizes the browser's tabs into named tab groups according to URL ru
 - I do not use or transfer user data for purposes that are unrelated to my item's single purpose
 - I do not use or transfer user data to determine creditworthiness or for lending purposes
 
-**Privacy policy URL:** https://github.com/theCodeDrift/tablature/blob/main/store/PRIVACY.md
+**Privacy policy URL:** https://thecodedrift.github.io/tablature/privacy/ (served from the `gh-pages` branch; update `privacy/index.html` there when `store/PRIVACY.md` changes)
 
 ## Distribution tab
 
