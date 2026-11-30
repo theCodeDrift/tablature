@@ -113,7 +113,16 @@ function setOverride(tabId, on) {
   });
 }
 
-async function noteGroupChange(tabId) {
+// Tabs Chrome put in a group as they opened: a link opened from a grouped
+// tab joins the opener's group. That's Chrome, not the user, so the tab still
+// leaves the group when it navigates off the group's pages.
+const bornInGroup = new Map();
+const BORN_WINDOW = 2000;
+
+async function noteGroupChange(tabId, groupId) {
+  const born = bornInGroup.get(tabId);
+  bornInGroup.delete(tabId);
+  if (born && born.groupId === groupId && Date.now() - born.at < BORN_WINDOW) return;
   const ours = ourMoves.get(tabId);
   if (ours && Date.now() - ours < 5000) {
     ourMoves.delete(tabId);
@@ -315,11 +324,14 @@ chrome.runtime.onStartup.addListener(async () => {
   schedule("all");
 });
 
-chrome.tabs.onCreated.addListener((tab) => schedule(tab.id));
+chrome.tabs.onCreated.addListener((tab) => {
+  if (tab.groupId !== -1) bornInGroup.set(tab.id, { groupId: tab.groupId, at: Date.now() });
+  schedule(tab.id);
+});
 chrome.tabs.onUpdated.addListener((tabId, info) => {
   if (info.url || info.pinned === false) schedule(tabId); // also fires for SPA pushState
   if ("groupId" in info) {
-    noteGroupChange(tabId);
+    noteGroupChange(tabId, info.groupId);
     scheduleSnapshot();
   }
 });
@@ -327,6 +339,7 @@ chrome.tabs.onAttached.addListener((tabId) => schedule(tabId)); // dragged to an
 chrome.tabs.onRemoved.addListener((tabId) => {
   scheduleSnapshot();
   ourMoves.delete(tabId);
+  bornInGroup.delete(tabId);
   setOverride(tabId, false);
 });
 chrome.tabs.onReplaced.addListener((added) => schedule(added)); // prerender swaps
