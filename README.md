@@ -33,7 +33,13 @@ Chrome saves and pins every new group by itself, and an extension can't see or d
 2. Turn off tab-group sync in Chrome's sync settings, so only this extension recreates groups.
 3. Delete the existing duplicate saved groups by hand, once.
 
-## Install (unpacked)
+## Install
+
+Install [Tablature from the Chrome Web Store](https://chromewebstore.google.com/detail/hnganihdjhglhignhnpgongplidbclol). Chrome keeps it up to date. The settings page opens with setup steps; pin Tablature to the toolbar to see other machines' groups.
+
+A store install and an unpacked install have different extension IDs, so they don't share settings or groups through Chrome sync. Use the same kind of install on every machine.
+
+### Unpacked
 
 1. Download `tablature-<version>.zip` from the [releases](https://github.com/theCodeDrift/tablature/releases) and unzip it, or use a checkout of this repo.
 2. Open `chrome://extensions` and turn on Developer mode.
@@ -58,7 +64,7 @@ Bump `version` in both `manifest.json` and `package.json` first; the store refus
 
 The listing text, permission justifications and privacy answers are in [`store/LISTING.md`](store/LISTING.md), the privacy policy in [`store/PRIVACY.md`](store/PRIVACY.md), and the images in `store/`.
 
-The store build leaves out the manifest's `key`, because the store refuses it and assigns its own ID. A store install therefore has a different extension ID from an unpacked one, and they don't share settings or groups through sync. Use the same kind of install on every machine.
+The store build leaves out the manifest's `key`, because the store refuses it and assigns its own ID: `hnganihdjhglhignhnpgongplidbclol`, listed at https://chromewebstore.google.com/detail/hnganihdjhglhignhnpgongplidbclol. A store install therefore has a different extension ID from an unpacked one, and they don't share settings or groups through sync. Use the same kind of install on every machine.
 
 First submission:
 
