@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tablature privacy policy</title>
+<link rel="icon" href="../icon.png">
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; max-width: 42rem; margin: 3rem auto; padding: 0 1.25rem; color: #1f2937; background: #fff; }
+  h1 { font-size: 2rem; line-height: 1.2; margin-bottom: .25rem; }
+  h2 { font-size: 1.25rem; margin-top: 2.25rem; }
+  a { color: #1a73e8; }
+  code { font-size: .9em; background: #f3f4f6; padding: .1em .35em; border-radius: 4px; }
+  @media (prefers-color-scheme: dark) {
+    body { color: #e5e7eb; background: #111827; }
+    a { color: #8ab4f8; }
+    code { background: #1f2937; }
+  }
+</style>
+</head>
+<body>
+<main>
+<h1 class="heading-element">Tablature privacy policy</h1>
+<p><em>Last updated: November 25, 2026</em></p>
+<p>Tablature is a Chrome extension that sorts your tabs into named tab groups by rules you write. This page explains what it reads, where that goes, and what it never does.</p>
+<h2 class="heading-element">What Tablature reads</h2>
+<ul>
+<li>
+<strong>The address (URL) of your tabs</strong>, to check it against your rules and decide which group a tab belongs in.</li>
+<li>
+<strong>The title and address of tabs inside your named groups</strong>, if "Share this machine's groups" is on (it is by default), so your other computers can list them.</li>
+<li>
+<strong>Your tab groups' names and colors</strong>, to merge groups with the same name and keep them in order.</li>
+</ul>
+<h2 class="heading-element">Where it is stored</h2>
+<p>Everything stays in your own browser and your own Google account. Tablature has no server and sends nothing to its developer or to anyone else.</p>
+<ul>
+<li>
+<strong>Your settings</strong> (groups, rules and options) are saved with <code>chrome.storage.sync</code>. Chrome keeps them in your Google account so every computer signed into your Chrome profile gets the same settings.</li>
+<li>
+<strong>Group snapshots</strong>: if sharing is on, each computer saves a list of the tabs in its named groups (title and address, at most 50 per group) and the computer's name to <code>chrome.storage.sync</code>, so your other computers can show them in the toolbar popup. Turning sharing off deletes that computer's snapshots. Computers not seen for 30 days are removed.</li>
+<li>
+<strong>On this computer only</strong>: a random ID and name for this computer (<code>chrome.storage.local</code>), and which tabs you moved by hand (<code>chrome.storage.session</code>, cleared when Chrome closes).</li>
+</ul>
+<p>Chrome sync is run by Google under <a href="https://policies.google.com/privacy" rel="nofollow">Google's privacy policy</a>. If Chrome sync is off, Tablature's data stays on the one computer.</p>
+<h2 class="heading-element">What Tablature never does</h2>
+<ul>
+<li>It does not collect, sell or transfer your data to the developer or any third party.</li>
+<li>It does not use analytics, ads or trackers.</li>
+<li>It does not read the content of web pages, only tab addresses and titles.</li>
+<li>It does not load code from the internet.</li>
+</ul>
+<h2 class="heading-element">Removing your data</h2>
+<p>Uninstalling Tablature removes its data from your browser. To also remove the copies in Chrome sync, first turn off "Share this machine's groups" on each computer and delete your groups and rules on the settings page, or clear Chrome sync data at <a href="https://chrome.google.com/sync" rel="nofollow">https://chrome.google.com/sync</a>.</p>
+<h2 class="heading-element">Contact</h2>
+<p>Questions about this policy: open an issue at <a href="https://github.com/theCodeDrift/tablature/issues">https://github.com/theCodeDrift/tablature/issues</a> or email the contact address on the Chrome Web Store listing.</p>
+</main>
+</body>
+</html>
