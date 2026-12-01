@@ -1,0 +1,194 @@
+# Releases Tablature when a new version lands on main: submits it to the Chrome
+# Web Store, tags it, and drafts the GitHub release. Modeled on
+# taskless/cli's release-cli.yml.
+#
+# A release is a merged pull request that bumps `version` in manifest.json and
+# package.json. Every other push to main stops at `check`.
+#
+#   check    Reads the version from manifest.json and asks whether tag vX.Y.Z
+#            exists. No credential, no OIDC identity. The tag is the record of
+#            a release, so an ordinary merge (version unchanged, tag present)
+#            never instantiates the jobs below.
+#
+#   build    Runs both test suites and builds both zips. Still no credential.
+#
+#   publish  Runs in the `chrome-web-store` environment, which has a REQUIRED
+#            REVIEWER and deploys only from main: it waits for a person to
+#            approve before it starts. It gets a short-lived Google token
+#            through Workload Identity Federation (GitHub OIDC); there is no
+#            stored key anywhere. Google only issues that token to a job in
+#            this repository's `chrome-web-store` environment. It installs
+#            nothing and runs only scripts/cws-publish.mjs, which does nothing
+#            if the store already has this version.
+#
+#   release  Creates the tag and a DRAFT GitHub release with both zips, for a
+#            person to edit the notes and publish. A separate job because it
+#            needs `contents: write`, and the job holding the Google identity
+#            should not also be able to move refs.
+#
+# NO CONCURRENCY GROUP, as in taskless/cli: the check makes duplicates a
+# no-op, and the status check inside cws-publish.mjs closes the window between
+# `check` and the upload. Nothing untrusted (PR titles, bodies, branch names)
+# is interpolated into any `run:`. Action refs are pinned to commit SHAs; the
+# trailing comment records the tag.
+
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  check:
+    name: Check for a new version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      release: ${{ steps.check.outputs.release }}
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./manifest.json').version")
+          pkg=$(node -p "require('./package.json').version")
+          if [ "$version" != "$pkg" ]; then
+            echo "::error::manifest.json says $version but package.json says $pkg. Bump both."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # matching-refs matches by prefix (v0.1.1 would match v0.1.10), hence
+          # the exact-ref filter. It returns [] rather than 404 when absent.
+          found=$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/v${version}" \
+            | jq -r --arg ref "refs/tags/v${version}" '.[] | select(.ref == $ref) | .ref')
+          if [ -n "$found" ]; then
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "v${version} is already tagged; nothing to release."
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "Will release ${version}."
+          fi
+
+  build:
+    name: Test and package
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - run: node --test
+      - run: npm run test:browser
+      - run: npm run package && npm run package:store
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zips
+          path: dist/*.zip
+          if-no-files-found: error
+
+  publish:
+    name: Submit to the Chrome Web Store
+    needs: [check, build]
+    if: needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    environment: chrome-web-store
+    permissions:
+      contents: read
+      id-token: write # GitHub OIDC -> short-lived Google token
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: zips
+          path: dist
+      - id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          create_credentials_file: false
+      - env:
+          CWS_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_ITEM_ID: ${{ vars.CWS_ITEM_ID }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: node scripts/cws-publish.mjs publish "dist/tablature-${VERSION}-store.zip" "$VERSION"
+
+  release:
+    name: Tag and draft the GitHub release
+    needs: [check, publish]
+    if: needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the tag and the draft release, nothing else
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: zips
+          path: dist
+      - name: Create the tag (refusing to move an existing one)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          tag="v${VERSION}"
+          matched=$(gh api "repos/${GITHUB_REPOSITORY}/git/matching-refs/tags/${tag}" \
+            | jq -r --arg ref "refs/tags/${tag}" \
+                '.[] | select(.ref == $ref) | "\(.object.type) \(.object.sha)"')
+          if [ -n "$matched" ]; then
+            existing=${matched##* }
+            if [ "${matched%% *}" = "tag" ]; then
+              existing=$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${existing}" --jq '.object.sha')
+            fi
+            if [ "$existing" = "$SHA" ]; then
+              echo "${tag} already points at ${SHA}."
+              exit 0
+            fi
+            echo "::error::${tag} already exists at ${existing}, not ${SHA}. Refusing to move a published tag; resolve it by hand."
+            exit 1
+          fi
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" -f "ref=refs/tags/${tag}" -f "sha=${SHA}" >/dev/null
+          echo "Tagged ${tag} at ${SHA}."
+      - name: Draft the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="v${VERSION}"
+          # The releases list includes drafts, which `gh release view <tag>` misses.
+          existing=$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate \
+            | jq -r --arg tag "$tag" '.[] | select(.tag_name == $tag) | .id' | head -n1)
+          if [ -n "$existing" ]; then
+            gh release upload "$tag" dist/*.zip --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" dist/*.zip --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+              --title "Tablature ${VERSION}" --generate-notes
+          fi
+          echo "### Drafted the \`${tag}\` release; edit the notes and publish it." >> "$GITHUB_STEP_SUMMARY"
