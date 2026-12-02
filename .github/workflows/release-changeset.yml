@@ -1,0 +1,64 @@
+# Opens and keeps up to date the "Version Packages" pull request. Ported from
+# taskless/cli's release-cli-changeset.yml.
+#
+# THIS WORKFLOW CANNOT PUBLISH, and that is its security property. It reads
+# contributor-written changesets (untrusted text) and folds them into
+# CHANGELOG.md and a pull request, holding no Google identity. Merging the
+# Version Packages pull request bumps the version on main, and release.yml
+# takes it from there behind its own approval gate.
+#
+# Pull requests and pushes made with GITHUB_TOKEN don't start other workflows,
+# so the Version Packages pull request would never get the required checks.
+# workflow_dispatch is the exception GitHub makes, so after updating the branch
+# this job dispatches validate.yml on it; the checks then report on the branch
+# head like any other pull request's.
+#
+# CONCURRENCY is required here: two pushes racing on the changeset-release/main
+# branch would leave a pull request describing versions the other run computed.
+# Action refs are pinned to commit SHAs; the trailing comment records the tag.
+
+name: Release Version PR
+
+on:
+  push:
+    branches: [main]
+
+concurrency: release-version-pr-${{ github.ref }}
+
+permissions: {}
+
+jobs:
+  version:
+    name: Version Packages PR
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the changeset-release/main branch
+      pull-requests: write # open or update the Version Packages pull request
+      actions: write # dispatch validate.yml on that branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+
+      # `npm run bump` runs `changeset version`, then copies the version into
+      # manifest.json and adds compare links to CHANGELOG.md. No `publish:`
+      # input: this job can never publish.
+      - id: changesets
+        uses: changesets/action@a45c4d594aa4e2c509dc14a9f2b3b67ba3780d0d # v1.9.0
+        with:
+          version: npm run bump
+          commit: "Version Packages"
+          title: "Version Packages"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Run the checks on the Version Packages pull request
+        if: steps.changesets.outputs.hasChangesets == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run validate.yml --repo "$GITHUB_REPOSITORY" --ref changeset-release/main

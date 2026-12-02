@@ -2,8 +2,10 @@
 # Web Store, tags it, and drafts the GitHub release. Modeled on
 # taskless/cli's release-cli.yml.
 #
-# A release is a merged pull request that bumps `version` in manifest.json and
-# package.json. Every other push to main stops at `check`.
+# A release is the merge of the "Version Packages" pull request that
+# release-changeset.yml keeps open: it bumps `version` in manifest.json and
+# package.json from the pending changesets. Every other push to main stops at
+# `check`.
 #
 #   check    Reads the version from manifest.json and asks whether tag vX.Y.Z
 #            exists. No credential, no OIDC identity. The tag is the record of
@@ -21,10 +23,10 @@
 #            nothing and runs only scripts/cws-publish.mjs, which does nothing
 #            if the store already has this version.
 #
-#   release  Creates the tag and a DRAFT GitHub release with both zips, for a
-#            person to edit the notes and publish. A separate job because it
-#            needs `contents: write`, and the job holding the Google identity
-#            should not also be able to move refs.
+#   release  Creates the tag and a DRAFT GitHub release with both zips and the
+#            version's CHANGELOG.md section, for a person to publish. A
+#            separate job because it needs `contents: write`, and the job
+#            holding the Google identity should not also be able to move refs.
 #
 # NO CONCURRENCY GROUP, as in taskless/cli: the check makes duplicates a
 # no-op, and the status check inside cws-publish.mjs closes the window between
@@ -147,6 +149,9 @@ jobs:
     permissions:
       contents: write # create the tag and the draft release, nothing else
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # for CHANGELOG.md; refs are written through the API
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: zips
@@ -189,7 +194,10 @@ jobs:
           if [ -n "$existing" ]; then
             gh release upload "$tag" dist/*.zip --clobber --repo "$GITHUB_REPOSITORY"
           else
+            # The notes are this version's CHANGELOG.md section, written from
+            # the changesets in the Version Packages pull request.
+            node scripts/version.mjs notes "$VERSION" > "$RUNNER_TEMP/notes.md"
             gh release create "$tag" dist/*.zip --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
-              --title "Tablature ${VERSION}" --generate-notes
+              --title "Tablature ${VERSION}" --notes-file "$RUNNER_TEMP/notes.md"
           fi
           echo "### Drafted the \`${tag}\` release; edit the notes and publish it." >> "$GITHUB_STEP_SUMMARY"
