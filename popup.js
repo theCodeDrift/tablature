@@ -11,7 +11,7 @@ function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
     if (k === "class") node.className = v;
-    else if (k === "style") Object.assign(node.style, v);
+    else if (k === "style" || k === "dataset") Object.assign(node[k], v);
     else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
     else node[k] = v;
   }
@@ -62,7 +62,7 @@ function groupRow(g) {
   const extra = g.more ? ` (+${g.more} not shared)` : "";
   return el(
     "details",
-    { class: "group" },
+    { class: "group", dataset: { key: g.key }, open: g.expanded.has(g.key) },
     el(
       "summary",
       {},
@@ -94,18 +94,29 @@ function groupRow(g) {
   );
 }
 
+// Renders are numbered so a slow one can't overwrite a newer one, and a render
+// that would draw the same thing leaves the page alone (keeping expanded groups
+// expanded).
+let renderSeq = 0;
+let drawn = "";
 async function render() {
+  const seq = ++renderSeq;
   const [{ machineId, machineName, shareTabs = true }, all, tabs] = await Promise.all([
     chrome.storage.local.get(["machineId", "machineName", "shareTabs"]),
     chrome.storage.sync.get(null),
     chrome.tabs.query({}),
   ]);
+  if (seq !== renderSeq) return;
+  const key = JSON.stringify([machineId, machineName, shareTabs, all, tabs.map((t) => t.url || t.pendingUrl)]);
+  if (key === drawn) return;
+  drawn = key;
   const { machines } = readMachines(all, machineId, Date.now());
   const me = machines.find((m) => m.id === machineId);
   $("me").textContent = shareTabs ? `This machine: ${me?.name ?? machineName ?? "not shared yet"}` : "This machine isn't shared";
 
   const others = machines.filter((m) => m.id !== machineId);
   const box = $("machines");
+  const expanded = new Set([...box.querySelectorAll("details[open]")].map((d) => d.dataset.key));
   box.replaceChildren();
   if (!others.length) {
     box.append(
@@ -123,7 +134,7 @@ async function render() {
   }
   const localUrls = tabs.map((t) => t.url || t.pendingUrl).filter(Boolean);
   for (const m of others) {
-    const groups = missingHere(m, localUrls);
+    const groups = missingHere(m, localUrls).map((g) => ({ ...g, key: `${m.id}\n${g.title}`, expanded }));
     box.append(
       el(
         "section",
@@ -152,3 +163,16 @@ $("sweep").addEventListener("click", async () => {
 $("settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
 
 render();
+
+// Opening tabs (here or with Open) changes what's missing; redraw while the
+// popup is open instead of only once, since a new tab's address can arrive
+// after the click that created it.
+let redraw;
+const later = () => {
+  clearTimeout(redraw);
+  redraw = setTimeout(render, 150);
+};
+chrome.tabs.onCreated.addListener(later);
+chrome.tabs.onRemoved.addListener(later);
+chrome.tabs.onUpdated.addListener((_id, change) => change.url !== undefined && later());
+chrome.storage.onChanged.addListener(later);

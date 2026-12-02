@@ -474,6 +474,20 @@ await check("'Open' brings them into a same-name group here, not marked as manua
   await page.close();
 });
 
+await check("the open popup updates when a missing tab is opened, keeping expanded groups expanded", async () => {
+  await setSync({
+    "g:laptop01:later": { title: "Later", color: "cyan", tabs: [{ u: "https://later.test/1", t: "" }, { u: "https://later.test/2", t: "" }], more: 0, at: NOW },
+  });
+  const page = await ctx.newPage();
+  await page.goto(`chrome-extension://${extId}/popup.html`);
+  await page.waitForFunction(() => document.body.textContent.includes("2 of 2 not open here"));
+  await page.click("details.group summary .name");
+  await open("https://later.test/1");
+  await page.waitForFunction(() => document.body.textContent.includes("1 of 2 not open here"), null, { timeout: 10000 });
+  if (!(await page.$("details.group[open]"))) throw new Error("expanded group collapsed on redraw");
+  await page.close();
+});
+
 await check("machines unseen for 30 days are pruned", async () => {
   await ev(() => chrome.runtime.sendMessage({ type: "snapshotNow" }).catch(() => null));
   await until("pruned", async () => {
