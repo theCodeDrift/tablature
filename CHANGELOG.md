@@ -1,6 +1,16 @@
 # tablature
 
+## 0.4.1
+
+[Compare with v0.4.0](https://github.com/theCodeDrift/tablature/compare/v0.4.0...v0.4.1)
+
+### Patch Changes
+
+- 73da620: The popup keeps up while it is open: tabs you open, with **Open** or any other way, drop off its list of what is missing here, and a group you expanded stays expanded. Before, it could keep listing tabs that **Open** had just opened until you closed and reopened it.
+
 ## 0.4.0
+
+[Compare with v0.3.0](https://github.com/theCodeDrift/tablature/compare/v0.3.0...v0.4.0)
 
 First release on the Chrome Web Store.
 
@@ -10,6 +20,8 @@ First release on the Chrome Web Store.
 - Licensed under Apache 2.0.
 
 ## 0.3.0
+
+[Compare with v0.2.0](https://github.com/theCodeDrift/tablature/compare/v0.2.0...v0.3.0)
 
 Test build.
 
