@@ -1,0 +1,23 @@
+# tablature
+
+## 0.4.0
+
+First release on the Chrome Web Store.
+
+- **Tabs leave groups too.** A tab in one of your groups that moves to a page no rule sends there is taken out of the group, and a group that empties disappears. If a rule sends it to a different group, it moves there instead.
+- **Links opened from a grouped tab** land in that group (Chrome does this) and leave it the same way once they navigate off the group's pages.
+- Store listing, privacy policy and images in `store/`.
+- Licensed under Apache 2.0.
+
+## 0.3.0
+
+Test build.
+
+- **Settings rebuilt.** A _Tab groups_ list (name, color, drag to set strip order) and a _Rules_ list (pattern, subpages switch, on/off, target group, drag to set priority). Changes save as you go, and **Test an address** shows which rule a URL hits.
+- **Patterns.** No protocol means any protocol; `*.bsky.app` matches all subdomains; the _subpages_ switch also matches everything under the path.
+- **Setup guide.** Opens on install, with a button to Chrome's sync settings so you can turn off its tab group sync.
+- Rules from 0.2 are migrated automatically.
+
+## 0.2.0
+
+First test build.

@@ -10,6 +10,9 @@ on:
   pull_request:
   push:
     branches: [main]
+  # release-changeset.yml dispatches this on the Version Packages branch,
+  # because its pull request (made with GITHUB_TOKEN) starts no workflows.
+  workflow_dispatch:
 
 # One run per pull request; a new push cancels the superseded one.
 concurrency:

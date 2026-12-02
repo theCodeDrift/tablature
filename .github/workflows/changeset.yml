@@ -1,0 +1,74 @@
+# Advisory, never blocking. A pull request that changes what users see should
+# add a `.changeset/<name>.md` (`npx changeset`); this job says so when one is
+# missing and gets out of the way otherwise. Ported from taskless/cli's
+# changeset.yml.
+#
+# It looks at the whole diff against main, so in a stack of pull requests a
+# changeset on the bottom branch covers every branch above it.
+
+name: Changeset
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  changeset:
+    name: Changeset
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # need origin/main to diff against
+          persist-credentials: false
+
+      - name: Look for a changeset
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.head_ref }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          set -euo pipefail
+
+          # The Version Packages pull request consumes changesets; it has none.
+          if [ "$HEAD_REF" = "changeset-release/main" ]; then
+            echo "Version Packages pull request; no changeset expected."
+            exit 0
+          fi
+
+          case ",${LABELS}," in
+            *,skip-changeset,*)
+              echo "The 'skip-changeset' label is present; no release note expected."
+              exit 0
+              ;;
+          esac
+
+          # Additions and modifications: one change gets one changeset, so a
+          # stack landing forward may extend a note already on main.
+          FOUND=$(git diff --name-only --diff-filter=AM "origin/main...$HEAD_SHA" -- '.changeset/*.md' \
+            | grep -viE '/README\.md$' || true)
+
+          if [ -n "$FOUND" ]; then
+            echo "Changeset(s) present:"
+            echo "$FOUND" | sed 's/^/  - /'
+            exit 0
+          fi
+
+          echo "::warning::No changeset in this pull request. If it changes what users see, run \`npx changeset\`. If it ships no release note (docs, CI, chores), ignore this or apply the \`skip-changeset\` label."
+          {
+            echo "### No changeset"
+            echo ""
+            echo "Nothing under \`.changeset/\` was added or changed between \`main\` and this branch."
+            echo ""
+            echo "- Changes what users see: run \`npx changeset\` and commit the file."
+            echo "- Ships no release note (docs, CI, chores): nothing to do. Apply \`skip-changeset\` to silence this."
+            echo ""
+            echo "_This is a warning. It does not block the merge._"
+          } >> "$GITHUB_STEP_SUMMARY"

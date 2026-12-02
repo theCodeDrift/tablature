@@ -8,9 +8,12 @@
     "package": "node scripts/package.mjs",
     "icons": "node scripts/icons.mjs",
     "package:store": "node scripts/package.mjs --store",
-    "store:assets": "node scripts/store-assets.mjs"
+    "store:assets": "node scripts/store-assets.mjs",
+    "changeset": "changeset",
+    "bump": "changeset version && node scripts/version.mjs sync"
   },
   "devDependencies": {
+    "@changesets/cli": "2.31.1",
     "playwright": "1.57.0"
   },
   "version": "0.4.0",

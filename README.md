@@ -58,7 +58,7 @@ npm run package:store   # dist/tablature-<version>-store.zip for the Chrome Web 
 npm run store:assets    # store/ screenshots and promo tile, from the real extension
 ```
 
-Bump `version` in both `manifest.json` and `package.json` first; the store refuses a version it has already seen.
+Versions come from changesets (below); `npm run bump` applies the pending ones to `package.json`, `manifest.json` and `CHANGELOG.md`. The store refuses a version it has already seen.
 
 ### Chrome Web Store
 
@@ -78,12 +78,13 @@ Updates are automated; see below.
 
 ### Releasing a new version
 
-1. Open a pull request that bumps `version` in both `manifest.json` and `package.json`, and merge it.
-2. On that push to `main`, [`.github/workflows/release.yml`](.github/workflows/release.yml) sees that tag `vX.Y.Z` doesn't exist yet, runs both test suites and builds both zips.
-3. The **Submit to the Chrome Web Store** job waits for a required reviewer to approve it (the `chrome-web-store` environment). Once approved, it uploads the store zip and submits it for review; it goes live when Google approves it.
-4. The workflow then tags `vX.Y.Z` and drafts a GitHub release with both zips. Edit the notes and publish it.
+1. Every pull request that changes what users see carries a changeset: run `npx changeset`, pick `patch`, `minor` or `major`, write the note for users, and commit the file under `.changeset/`. A **Changeset** check warns (without blocking) when one is missing; the `skip-changeset` label silences it for docs, CI and chores.
+2. On each push to `main`, [`.github/workflows/release-changeset.yml`](.github/workflows/release-changeset.yml) opens or updates a **Version Packages** pull request. It applies the pending changesets with `npm run bump`: the new version in `package.json` and `manifest.json`, and the notes in `CHANGELOG.md`. Review it like any pull request and merge it when you want to release.
+3. On that merge, [`.github/workflows/release.yml`](.github/workflows/release.yml) sees that tag `vX.Y.Z` doesn't exist yet, runs both test suites and builds both zips.
+4. The **Submit to the Chrome Web Store** job waits for a required reviewer to approve it (the `chrome-web-store` environment). Once approved, it uploads the store zip and submits it for review; it goes live when Google approves it.
+5. The workflow then tags `vX.Y.Z` and drafts a GitHub release with both zips and the version's `CHANGELOG.md` section. Publish it.
 
-Every other push to `main` stops at the version check. The store job signs in to Google with Workload Identity Federation: Google issues a short-lived token only to a job in this repository's `chrome-web-store` environment, so no key is stored anywhere. The environment holds `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`, `CWS_PUBLISHER_ID` and `CWS_ITEM_ID` as variables. `node scripts/cws-publish.mjs status` prints the item's store status, given those IDs and a token in `CWS_ACCESS_TOKEN` (for example from `gcloud auth print-access-token --impersonate-service-account=… --scopes=https://www.googleapis.com/auth/chromewebstore`).
+Every other push to `main` stops at the version check. The Version Packages pull request is made with the workflow's own token, which starts no other workflows, so the version workflow dispatches the test workflow on its branch to produce the required checks. The repository setting *Allow GitHub Actions to create and approve pull requests* (Settings › Actions › General) must be on. The store job signs in to Google with Workload Identity Federation: Google issues a short-lived token only to a job in this repository's `chrome-web-store` environment, so no key is stored anywhere. The environment holds `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`, `CWS_PUBLISHER_ID` and `CWS_ITEM_ID` as variables. `node scripts/cws-publish.mjs status` prints the item's store status, given those IDs and a token in `CWS_ACCESS_TOKEN` (for example from `gcloud auth print-access-token --impersonate-service-account=… --scopes=https://www.googleapis.com/auth/chromewebstore`).
 
 Listing text, screenshots and privacy answers have no API; change them on the dashboard.
 
