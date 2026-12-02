@@ -1,5 +1,5 @@
 # Releases Tablature when a new version lands on main: submits it to the Chrome
-# Web Store, tags it, and drafts the GitHub release. Modeled on
+# Web Store, tags it, and publishes the GitHub release. Modeled on
 # taskless/cli's release-cli.yml.
 #
 # A release is the merge of the "Version Packages" pull request that
@@ -23,8 +23,8 @@
 #            nothing and runs only scripts/cws-publish.mjs, which does nothing
 #            if the store already has this version.
 #
-#   release  Creates the tag and a DRAFT GitHub release with both zips and the
-#            version's CHANGELOG.md section, for a person to publish. A
+#   release  Creates the tag and publishes the GitHub release with both zips
+#            and the version's CHANGELOG.md section as its notes. A
 #            separate job because it needs `contents: write`, and the job
 #            holding the Google identity should not also be able to move refs.
 #
@@ -142,12 +142,12 @@ jobs:
         run: node scripts/cws-publish.mjs publish "dist/tablature-${VERSION}-store.zip" "$VERSION"
 
   release:
-    name: Tag and draft the GitHub release
+    name: Tag and publish the GitHub release
     needs: [check, publish]
     if: needs.check.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
-      contents: write # create the tag and the draft release, nothing else
+      contents: write # create the tag and the release, nothing else
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -181,7 +181,7 @@ jobs:
           fi
           gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" -f "ref=refs/tags/${tag}" -f "sha=${SHA}" >/dev/null
           echo "Tagged ${tag} at ${SHA}."
-      - name: Draft the GitHub release
+      - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.check.outputs.version }}
@@ -192,12 +192,14 @@ jobs:
           existing=$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate \
             | jq -r --arg tag "$tag" '.[] | select(.tag_name == $tag) | .id' | head -n1)
           if [ -n "$existing" ]; then
+            # A re-run, or a draft left by hand: refresh the zips and publish it.
             gh release upload "$tag" dist/*.zip --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$tag" --draft=false --latest --repo "$GITHUB_REPOSITORY"
           else
             # The notes are this version's CHANGELOG.md section, written from
             # the changesets in the Version Packages pull request.
             node scripts/version.mjs notes "$VERSION" > "$RUNNER_TEMP/notes.md"
-            gh release create "$tag" dist/*.zip --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            gh release create "$tag" dist/*.zip --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
               --title "Tablature ${VERSION}" --notes-file "$RUNNER_TEMP/notes.md"
           fi
-          echo "### Drafted the \`${tag}\` release; edit the notes and publish it." >> "$GITHUB_STEP_SUMMARY"
+          echo "### Published the \`${tag}\` release." >> "$GITHUB_STEP_SUMMARY"
