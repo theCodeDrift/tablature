@@ -35,9 +35,9 @@ If the change fixes an issue, reference it in the pull request (`Fixes #123`).
   ```
 
 - **Leave the merge to the maintainer** when the pull request changes `.github/workflows/`, adds a permission to `manifest.json`, or the maintainer said to wait. Say it's ready and stop.
-- **The Version Packages pull request is a release.** Merge it only when the maintainer asks for a release; see [Driving a release](#driving-a-release).
+- **Never touch the Version Packages pull request.** Don't approve, merge, edit or push to it. It needs an explicit approval from the maintainer, which no app or agent token can give, and merging it is the release. See [Driving a release](#driving-a-release).
 
-A flaky check is a bug, not a re-run. Re-run it once to unblock, then fix the cause in its own pull request.
+A flaky check is a bug. You may re-run it once to unblock, but it gets a pull request that fixes the cause either way, even when the re-run passes.
 
 ### Everyone else: issues
 
@@ -61,9 +61,9 @@ The browser test needs `npm install` and `npx playwright install chromium` once.
 
 ## Driving a release
 
-The README's [Release](README.md#releasing-a-new-version) section says how the pipeline works. This is what to do, in order, when the maintainer asks for a release. One step is always theirs: approving the `chrome-web-store` deployment. Ask for it with the run's URL and wait.
+The README's [Release](README.md#releasing-a-new-version) section says how the pipeline works. This is what to do, in order, when the maintainer asks for a release. Two steps are always theirs: approving and merging the Version Packages pull request, and approving the `chrome-web-store` deployment. Your part is to check, ask with URLs, wait, and verify.
 
-1. **Find the Version Packages pull request.** `gh pr list --repo theCodeDrift/tablature --head changeset-release/main`. If there is none, no changesets are pending and there is nothing to release.
+1. **Find the Version Packages pull request** (read it; never change it). `gh pr list --repo theCodeDrift/tablature --head changeset-release/main`. If there is none, no changesets are pending and there is nothing to release.
 2. **Check it.** The diff should bump `version` in `package.json` and `manifest.json` to the same value, add that version's section to `CHANGELOG.md`, and delete the consumed `.changeset/*.md` files. Nothing else.
 3. **Check its tests.** The pull request is opened by `github-actions[bot]`, so its own `pull_request` runs sit at *action required* and never run. The checks that count come from the `workflow_dispatch` run of **Validate** that the version workflow starts on the branch. Read them from the head commit, not from `gh pr checks`, which shows nothing:
 
@@ -72,8 +72,8 @@ The README's [Release](README.md#releasing-a-new-version) section says how the p
    gh api repos/theCodeDrift/tablature/commits/$sha/check-runs --jq '.check_runs[] | .name+" "+.conclusion'
    ```
 
-4. **Get it approved.** `main` requires an approval on changes not attributed to a person, so a bot-authored pull request shows as `BLOCKED` until someone approves it. Ask the maintainer to approve it, then merge with `--rebase`.
-5. **Ask for the store approval.** The merge starts **Release** on `main`: `Check for a new version` → `Test and package` → `Submit to the Chrome Web Store`, which waits. Find the run with `gh run list --repo theCodeDrift/tablature --workflow Release --branch main --limit 1` and send the maintainer its URL: **Review deployments** → `chrome-web-store` → **Approve and deploy**.
+4. **Hand it to the maintainer.** `main` requires an explicit approval on changes not attributed to a person, so the bot-authored pull request shows as `BLOCKED` until the maintainer approves it. Send them its URL with what you checked in steps 2 and 3, and ask them to approve and merge it (**Review changes** → **Approve**, then **Rebase and merge**). Wait for the merge.
+5. **Ask for the store approval.** The maintainer's merge starts **Release** on `main`: `Check for a new version` → `Test and package` → `Submit to the Chrome Web Store`, which waits. Find the run with `gh run list --repo theCodeDrift/tablature --workflow Release --branch main --limit 1` and send the maintainer its URL: **Review deployments** → `chrome-web-store` → **Approve and deploy**.
 6. **Verify.** When the run finishes:
    - The submit job's log ends with `Submitted: PENDING_REVIEW` (or says the store already has the version). Google's review takes hours to days, and the version goes live on its own after it.
    - Tag `vX.Y.Z` exists: `gh api repos/theCodeDrift/tablature/git/matching-refs/tags/vX.Y.Z`.
@@ -96,7 +96,7 @@ Both fixes are console changes only the maintainer can make. Give them the URL a
 ### What you can't do from an agent token
 
 - **Push changes under `.github/workflows/`.** That needs the `workflows` scope. Ask the maintainer to push, or use their credentials if they've allowed it.
-- **Approve the store deployment, or approve a pull request in the maintainer's name.** Those are the maintainer's.
+- **Approve or merge the Version Packages pull request, or approve the store deployment.** Those are always the maintainer's, even with their credentials available.
 - **Read the store status directly.** `node scripts/cws-publish.mjs status` needs a Google token for the service account; the submit job's log is the record.
 
 ## Things to keep in mind
