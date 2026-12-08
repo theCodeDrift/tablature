@@ -16,6 +16,6 @@
     "@changesets/cli": "2.31.1",
     "playwright": "1.57.0"
   },
-  "version": "0.4.1",
+  "version": "0.5.0",
   "license": "Apache-2.0"
 }

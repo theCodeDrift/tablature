@@ -1,5 +1,19 @@
 # tablature
 
+## 0.5.0
+
+[Compare with v0.4.1](https://github.com/theCodeDrift/tablature/compare/v0.4.1...v0.5.0)
+
+### Minor Changes
+
+- 3f5b9ed: Tablature no longer starts a second group with the same name in another window. Before, each window got its own copy of a group, and Chrome saved every copy on the bookmarks bar. Now, when a tab matches a group that's already open in another window, the tab stays where it is, ungrouped. Click the Tablature button on that tab to get **Return to _group_**, which moves the tab into its group and switches to that window. A tab you drag out of its group into a new window works the same way. When the other window's group closes, tabs left ungrouped because of it get their own group. If you'd rather tabs move to their group's window on their own, choose that under **Behavior** in settings.
+- 2fa226c: The toolbar popup now lists the computers that have your groups and rules, and when each was last seen. Tablature no longer copies the tabs in your groups to your other computers, so the popup's per-group tab lists and **Open** buttons are gone; your groups and rules still sync as before. Tab addresses and titles that earlier versions saved to Chrome sync are deleted when each computer updates. On the settings page, "Share this machine's groups" is now "List this machine on my other computers", and your choice is kept.
+
+### Patch Changes
+
+- 1092b1d: The setup guide on the settings page now explains where the extra groups on your bookmarks bar come from. Chrome keeps its own saved copy of every group, even with sync off, and extensions can't remove those copies. The guide shows how to reopen a closed group so no new copy appears, how to delete or hide the extra copies, and that newer versions of Chrome have no separate tab group sync setting to turn off.
+- 263785d: A tab that Tablature can't group, such as one in a popup or an installed app's window, no longer stops it from sorting the rest of your tabs or merging duplicate groups. A tab that fails is tried again a moment later.
+
 ## 0.4.1
 
 [Compare with v0.4.0](https://github.com/theCodeDrift/tablature/compare/v0.4.0...v0.4.1)
