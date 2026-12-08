@@ -6,7 +6,7 @@ Tablature is a Chrome extension that puts tabs into groups by URL rule and treat
 
 - **Groups and rules.** The settings page has two lists. *Tab groups* holds each group's name and color, in the order they sit at the front of the tab strip. *Rules* send matching tabs to a group; the first rule that matches wins. Add, delete, switch off, and drag either list to reorder (arrow keys on the handle work too). Changes save as you go, and a "Test an address" box shows which rule a URL would hit. Renaming or recoloring a group changes the open group to match. Everything lives in `chrome.storage.sync`, so every machine signed into Chrome gets the same groups and rules.
 - **Patterns.** Written the way you'd say them. No protocol means any protocol. A bare domain like `github.com` matches both `github.com` and `www.github.com`; `www.github.com` matches only www; `*.bsky.app` matches bsky.app and every subdomain. The *subpages* switch also matches everything below the path (`github.com/jakobo` → `github.com/jakobo/tablature`, never `github.com/jakobonew`). `*` matches anything. The query string and `#fragment` are ignored. Rules from 0.1 and 0.2 are migrated automatically.
-- **Setup.** Installing opens the settings page at a short setup guide: turn off Chrome's own tab group sync (with a button to its settings page), clear old saved copies, add groups. Chrome doesn't let extensions read its sync settings, so Tablature can't check this for you.
+- **Setup.** Installing opens the settings page at a short setup guide: why Chrome's saved copies of groups pile up on the bookmarks bar, how to reopen and clear them, turning off Chrome's tab group sync where Chrome lists it (with a button to its settings page), and adding groups. Chrome doesn't let extensions read its sync settings, so Tablature can't check this for you.
 - **Already-open tabs.** On install, on browser start, on any new window and on every rule change, it sorts every tab, not only new ones.
 - **Tabs leave groups too.** A tab in one of your groups that moves to a page no rule sends there (another GitHub repo, say) is taken out of the group, and a group that empties disappears. If a rule sends it to a different group, it moves there instead. A link opened in a new tab from a grouped tab lands in that group (Chrome does this), and it leaves the same way once it navigates off the group's pages. Groups you made yourself, tabs you dragged in by hand, and new-tab or `chrome://` pages are left alone.
 - **One group per name.** Same-name groups (case and whitespace ignored) are merged automatically, within each window by default or across all windows if you pick that. An emptied group disappears on its own; Chrome has no delete call for groups.
@@ -25,13 +25,13 @@ Settings are shared by every machine. For groups' tabs, each machine writes only
 
 Chrome sync allows about 100 KB in total and 8 KB per item, so each group is trimmed to fit (`more` counts what was left out), and the per-group cap drops when many machines and groups share the space. Snapshots are written a few seconds after a change and at most every 15 seconds.
 
-## Set Chrome up so it stops making copies
+## Chrome's saved copies of groups
 
-Chrome saves and pins every new group by itself, and an extension can't see or delete those saved copies. To stop them from piling up:
+Chrome keeps a saved copy of every tab group and pins it to the bookmarks bar. The copy stays after the group's tabs or window close, and Chrome makes it on the local computer whether or not sync is on: turning off *History and tabs* doesn't stop it. An extension can't see, reopen or delete saved copies (`chrome.tabGroups` covers open groups only). So when a group is closed and a matching tab opens, Tablature starts a new group, and Chrome pins another copy beside the old one. To keep the bookmarks bar clean:
 
-1. Turn off auto-pinning new tab groups to the bookmarks bar, if your Chrome has that setting.
-2. Turn off tab-group sync in Chrome's sync settings, so only this extension recreates groups.
-3. Delete the existing duplicate saved groups by hand, once.
+1. Reopen a closed group by clicking it on the bookmarks bar (or in Chrome's *Tab groups* menu). Tablature adds matching tabs to it, so no new copy appears.
+2. Delete or unpin extra closed copies: right-click one on the bookmarks bar and choose *Delete group* or *Unpin*. To keep saved groups off the bar altogether, right-click the bookmarks bar and uncheck *Show Tab Groups*, if your Chrome has that option.
+3. If your Chrome's sync settings list *Saved tab groups* (or *Tab groups*), turn it off, so copies from your other computers don't arrive. Newer versions don't list it on its own.
 
 ## Install
 
