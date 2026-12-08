@@ -10,8 +10,8 @@ folder and are rebuilt with `npm run store:assets`. The package is built with
 
 **Name** (from the manifest): Tablature
 
-**Summary** (from the manifest, 127 of 132 characters):
-Sorts tabs into named groups by URL rule, keeps one group per name, and lets you open a group's tabs from your other computers.
+**Summary** (from the manifest, 128 of 132 characters):
+Sorts tabs into named groups by URL rule and keeps one group per name, with the same groups and rules on every computer you use.
 
 **Category:** Workflow & Planning
 
@@ -29,10 +29,10 @@ WHAT IT DOES
 • Groups at the front. Your groups line up right after pinned tabs, in the order you set.
 • Already-open tabs too. Installing, starting Chrome, opening a window or changing a rule sorts every tab, not only new ones.
 • Your choices stick. Drag a tab out of a group by hand and Tablature leaves it alone until it closes.
-• Your groups on every computer. Settings sync through your Chrome profile. The toolbar button lists, for each of your other computers, the tabs in each group that aren't open here, with one click to open them into the same group. Nothing opens or closes on its own.
+• The same rules on every computer. Groups and rules sync through your Chrome profile, and the toolbar button lists the computers that have them and when each was last seen.
 
 PRIVATE BY DESIGN
-Tablature has no server, no analytics and no ads. Your settings and group snapshots are stored with Chrome sync in your own Google account. It reads tab addresses and titles, never page content.
+Tablature has no server, no analytics and no ads. Your settings are stored with Chrome sync in your own Google account. It reads tab addresses, never page content, and your tabs stay on the computer they're open on.
 
 TIP
 Chrome saves and syncs tab groups by itself, which can bring back copies of groups Tablature merged. The setup guide that opens on install shows how to turn that off.
@@ -51,18 +51,18 @@ Chrome saves and syncs tab groups by itself, which can bring back copies of grou
 ## Privacy practices tab
 
 **Single purpose:**
-Tablature organizes the browser's tabs into named tab groups according to URL rules the user writes, and shows the user the tabs in their groups on their other computers.
+Tablature organizes the browser's tabs into named tab groups according to URL rules the user writes, with the same rules on each of the user's computers.
 
 **Permission justifications:**
 
-- `tabs`: Tablature reads each tab's URL to match it against the user's grouping rules, and reads the titles and URLs of tabs in named groups to show them on the user's other computers. Without it the extension cannot tell which group a tab belongs in.
+- `tabs`: Tablature reads each tab's URL to match it against the user's grouping rules. Without it the extension cannot tell which group a tab belongs in.
 - `tabGroups`: Tablature creates, names, colors, merges and reorders tab groups, which is the extension's purpose.
-- `storage`: Saves the user's groups, rules and options (storage.sync, so they follow the user's Chrome profile), each computer's snapshot of its named groups so other computers can list them (storage.sync), this computer's name and ID (storage.local), and which tabs the user moved by hand (storage.session).
+- `storage`: Saves the user's groups, rules and options (storage.sync, so they follow the user's Chrome profile), each computer's name and when it was last seen so the others can list it (storage.sync), this computer's name and ID (storage.local), and which tabs the user moved by hand (storage.session).
 
 **Remote code:** No, I am not using remote code. All JavaScript is in the package.
 
 **Data usage** (check these boxes):
-- Web history: Yes. Tab URLs and titles are read to apply the user's rules, and URLs and titles of tabs in named groups are saved to chrome.storage.sync so the user's other computers signed into the same Chrome profile can list them.
+- Web history: Yes. Tab URLs are read on the computer to apply the user's rules. They are not stored or sent anywhere.
 - Everything else (personally identifiable information, health, financial, authentication, personal communications, location, user activity, website content): No.
 
 **Certify all three:**
@@ -85,5 +85,5 @@ No account or login needed. After installing, the settings page opens with a sho
 1. Click "+ Add group", name it "Code". Click "+ Add rule", type github.com and choose Code.
 2. Open https://github.com in a new tab: it joins a "Code" tab group.
 3. In that tab, go to https://example.com: it leaves the group, and the empty group disappears.
-The toolbar popup lists tab groups from other computers signed into the same Chrome profile; on a single computer it says "No other machines yet."
+The toolbar popup lists the computers signed into the same Chrome profile that have these groups and rules; on a single computer it shows this one and says "No other machines yet."
 ```

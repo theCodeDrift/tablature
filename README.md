@@ -13,17 +13,16 @@ Tablature is a Chrome extension that puts tabs into groups by URL rule and treat
 - **Groups at the front.** Ruled groups sit right after pinned tabs, in the order they first appear in the rules.
 - **More events.** New tabs, URL changes (including single-page-app navigation), tabs dragged between windows, prerender tab swaps, new windows, and groups that get their title late after a session restore.
 - **Manual moves stick.** Drag a tab out of a group by hand and the extension leaves that tab alone until it closes. "Forget manual moves" on the options page resets that.
-- **Groups across machines.** Each machine shares a snapshot of its named groups (up to 50 tabs each) through Chrome sync. The toolbar button lists, per machine, the tabs in each group that aren't open here, with **Open** to bring them into the same-name group in this window. Nothing opens or closes on its own, and closing a tab on one machine never closes it on another. Machines unseen for 30 days are dropped. Turn sharing off or rename the machine on the options page.
+- **Machines.** Groups and rules sync to every machine signed into the Chrome profile. The toolbar button lists the machines that have them and when each was last seen (updated at most hourly while Chrome is in use there). Tabs themselves are never synced. Machines unseen for 30 days are dropped. Rename this machine, or keep it off the list, on the options page.
 
-### How sharing is stored
+### How sync is stored
 
-Settings are shared by every machine. For groups' tabs, each machine writes only its own keys, so machines never overwrite each other:
+Settings are shared by every machine. Each machine also writes one record of its own, so machines never overwrite each other:
 
 - `groupList`: `[{ id, name, color }]`; `rules.n` and `rules.0`, `rules.1` ...: `[{ id, pattern, group, subpages, enabled }]` in chunks under the 8 KB item limit
-- `m:<machineId>`: `{ name, at }`
-- `g:<machineId>:<group name>`: `{ title, color, tabs: [{ u, t }], more, at }`
+- `m:<machineId>`: `{ name, at }`, where `at` is when the machine was last seen
 
-Chrome sync allows about 100 KB in total and 8 KB per item, so each group is trimmed to fit (`more` counts what was left out), and the per-group cap drops when many machines and groups share the space. Snapshots are written a few seconds after a change and at most every 15 seconds.
+Versions before 0.5 also wrote `g:<machineId>:<group name>` snapshots of each group's tabs. Nothing reads them now: a machine deletes its own when it updates, and any machine deletes those of a machine gone for 30 days.
 
 ## Chrome's saved copies of groups
 
@@ -35,7 +34,7 @@ Chrome keeps a saved copy of every tab group and pins it to the bookmarks bar. T
 
 ## Install
 
-Install [Tablature from the Chrome Web Store](https://chromewebstore.google.com/detail/hnganihdjhglhignhnpgongplidbclol). Chrome keeps it up to date. The settings page opens with setup steps; pin Tablature to the toolbar to see other machines' groups.
+Install [Tablature from the Chrome Web Store](https://chromewebstore.google.com/detail/hnganihdjhglhignhnpgongplidbclol). Chrome keeps it up to date. The settings page opens with setup steps; pin Tablature to the toolbar to see which machines have your groups and rules.
 
 A store install and an unpacked install have different extension IDs, so they don't share settings or groups through Chrome sync. Use the same kind of install on every machine.
 
@@ -44,7 +43,7 @@ A store install and an unpacked install have different extension IDs, so they do
 1. Download `tablature-<version>.zip` from the [releases](https://github.com/theCodeDrift/tablature/releases) and unzip it, or use a checkout of this repo.
 2. Open `chrome://extensions` and turn on Developer mode.
 3. Click **Load unpacked** and pick the unzipped folder.
-4. The settings page opens with setup steps. Pin Tablature to the toolbar: its popup shows other machines' groups, and **Settings** there opens the groups and rules.
+4. The settings page opens with setup steps. Pin Tablature to the toolbar: its popup lists the machines with your groups and rules, and **Settings** there opens them.
 
 The manifest carries a `key`, so the extension ID is `efjdfbahfkmmadlabjpogbmecbidgbmo` wherever it is loaded from. Chrome sync storage is per extension ID, so this is what lets two machines share rules and groups. To test sharing, install it on two computers signed into the same Chrome profile with sync on.
 
@@ -94,7 +93,7 @@ Listing text, screenshots and privacy answers have no API; change them on the da
 node --test
 ```
 
-Covers the pure logic in `lib.js` and `sync.js` (pattern matching, placement, migration, storage chunking, merge and order planning, snapshots).
+Covers the pure logic in `lib.js` and `sync.js` (pattern matching, placement, migration, storage chunking, merge and order planning, the machine list).
 
 ```
 npm install
@@ -102,7 +101,7 @@ npx playwright install chromium   # once
 npm run test:browser
 ```
 
-Loads the extension unpacked in Playwright's Chromium and drives it: sorting already-open tabs, new tabs, navigation (including single-page-app `pushState`), same-name merges, group order, manual moves, the settings page (adding, dragging, renaming, deleting groups and rules, setup steps), sharing between machines and the popup, tabs whose group is open in another window and **Return to**, and a service worker restart. Every http(s) request is answered locally, so it needs no network. Set `CHROME=/path/to/chrome` to use another Chromium build.
+Loads the extension unpacked in Playwright's Chromium and drives it: sorting already-open tabs, new tabs, navigation (including single-page-app `pushState`), same-name merges, group order, manual moves, the settings page (adding, dragging, renaming, deleting groups and rules, setup steps), the machine list and the popup, tabs whose group is open in another window and **Return to**, and a service worker restart. Every http(s) request is answered locally, so it needs no network. Set `CHROME=/path/to/chrome` to use another Chromium build.
 
 ## Not yet
 
