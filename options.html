@@ -14,20 +14,33 @@
 
     <section id="setup" class="card setup" hidden>
       <h2>Set up Chrome for Tablature</h2>
+      <p>
+        Chrome keeps its own saved copy of every tab group and pins it to the bookmarks bar. The copy stays
+        after you close the group's tabs or its window, and Chrome makes it on this computer even with sync
+        turned off. Extensions can't see, reopen or delete these copies. So when a group is closed and a
+        matching tab opens, Tablature has to start a new group, and Chrome pins another copy next to the old one.
+      </p>
       <ol>
         <li>
-          <strong>Turn off Chrome's own tab group sync.</strong>
-          Chrome saves every tab group and syncs it to your other computers, which brings back copies of
-          groups Tablature has merged. Tablature shares groups its own way, so Chrome's isn't needed.
-          In sync settings, choose <em>Customize sync</em> and turn off <em>Saved tab groups</em>
-          (called <em>Tab groups</em> in some versions).
-          <div class="actions"><button id="openSync" class="secondary">Open Chrome sync settings</button></div>
-          <p class="note">Chrome doesn't let extensions read this setting, so Tablature can't check it for you.</p>
+          <strong>Reopen closed groups from the bookmarks bar.</strong>
+          Click the group there (or find it in Chrome's <em>Tab groups</em> menu) to bring it back. Tablature
+          adds matching tabs to the reopened group, so no new copy appears.
         </li>
         <li>
-          <strong>Clear out old copies.</strong>
-          If saved groups have piled up on your bookmarks bar, right-click each extra one and choose
-          <em>Delete group</em> or <em>Unpin</em>. You only need to do this once.
+          <strong>Clear out the extra copies.</strong>
+          Right-click each extra closed copy on the bookmarks bar and choose <em>Delete group</em>, or
+          <em>Unpin</em> to keep it in the <em>Tab groups</em> menu but off the bar. To keep saved groups off the
+          bar altogether, right-click the bookmarks bar and uncheck <em>Show Tab Groups</em>, if your Chrome
+          has that option.
+        </li>
+        <li>
+          <strong>Turn off Chrome's tab group sync, if your Chrome lists it.</strong>
+          Some versions of Chrome sync saved groups to your other computers, which brings back copies of groups
+          Tablature has merged. If your sync settings list <em>Saved tab groups</em> (or <em>Tab groups</em>),
+          turn it off. Newer versions don't list it on its own, and turning off <em>History and tabs</em> doesn't
+          stop this computer saving its own copies. Tablature shares groups its own way, so Chrome's sync isn't needed.
+          <div class="actions"><button id="openSync" class="secondary">Open Chrome sync settings</button></div>
+          <p class="note">Chrome doesn't let extensions read this setting, so Tablature can't check it for you.</p>
         </li>
         <li>
           <strong>Add your groups and rules</strong> below. Tabs that are already open are sorted as soon as
