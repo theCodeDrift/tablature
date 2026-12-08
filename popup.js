@@ -156,6 +156,37 @@ async function render() {
   }
 }
 
+// The tab you're looking at, when its group is open in another window: offer
+// to send it there. (?tab= picks another tab, for tests.)
+async function showHome() {
+  const param = Number(new URLSearchParams(location.search).get("tab"));
+  const tabId = param || (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id;
+  const home = tabId ? await chrome.runtime.sendMessage({ type: "home", tabId }) : null;
+  const box = $("home");
+  box.hidden = !home;
+  if (!home) return box.replaceChildren();
+  const button = el("button", {
+    class: "open",
+    textContent: `Return to ${home.title}`,
+    title: `Move this tab into its "${home.title}" group in the other window`,
+    onclick: async () => {
+      button.disabled = true;
+      const res = await chrome.runtime.sendMessage({ type: "returnHome", tabId });
+      if (res?.ok) return window.close();
+      button.disabled = false;
+      button.textContent = "Failed";
+      button.title = res?.error ?? "";
+    },
+  });
+  box.replaceChildren(
+    el("span", { class: "dot", style: { background: COLOR_HEX[home.color] ?? COLOR_HEX.grey } }),
+    el("span", { class: "home-text", textContent: `This tab's group, ${home.title}, is open in another window.` }),
+    button,
+  );
+}
+
+showHome();
+
 $("sweep").addEventListener("click", async () => {
   await chrome.runtime.sendMessage({ type: "sweep" });
   window.close();

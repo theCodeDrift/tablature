@@ -224,17 +224,23 @@ await check("same-name groups merge (case/space-insensitive)", async () => {
 // the rest of a sweep: tabs after it still get sorted.
 await check("a tab that can't be grouped doesn't stop the others from being sorted", async () => {
   await setSync({ enabled: false });
+  const saved = await ev(async () => {
+    const all = await chrome.storage.sync.get(null);
+    return Object.fromEntries(Object.entries(all).filter(([k]) => k === "groupList" || k.startsWith("rules")));
+  });
+  await setRules([...RULES, { group: "later", color: "cyan", pattern: "later.test", subpages: true }]);
   const wins = await ev(async () => {
     const popup = await chrome.windows.create({ url: "https://x.com/in-popup", type: "popup" });
-    const normal = await chrome.windows.create({ url: "https://github.com/after-popup" });
+    const normal = await chrome.windows.create({ url: "https://later.test/after-popup" });
     return [popup.id, normal.id];
   });
   await new Promise((r) => setTimeout(r, 800));
   await setSync({ enabled: true });
   try {
-    await until("tab after the popup grouped", async () => ((await groupOf("github.com/after-popup")) === "dev" ? true : await allTabs()));
+    await until("tab after the popup grouped", async () => ((await groupOf("later.test/after-popup")) === "later" ? true : await allTabs()));
   } finally {
     await ev((ids) => Promise.all(ids.map((id) => chrome.windows.remove(id))), wins);
+    await setSync(saved);
   }
 });
 
@@ -526,15 +532,64 @@ await check("turning sharing off removes this machine from sync storage", async 
 });
 
 // 8. Scopes across windows.
-await check("window scope: same name in two windows stays two groups", async () => {
+await check("a matching tab in another window stays ungrouped, without a second same-name group", async () => {
   await setSync({ scope: "window" });
   await ev(async () => (await chrome.windows.create({ url: "https://news.test/w2" })).id);
-  await until("news in w2", async () => ((await groupOf("news.test/w2")) === "news" ? true : await allTabs()));
-  if ((await groupCount("news")) !== 2) throw new Error("count " + (await groupCount("news")));
+  await new Promise((r) => setTimeout(r, 1500));
+  if ((await groupOf("news.test/w2")) !== null) throw new Error("grouped " + (await groupOf("news.test/w2")));
+  if ((await groupCount("news")) !== 1) throw new Error("count " + (await groupCount("news")));
 });
-await check("global scope: merges across windows", async () => {
+await check("global scope: moves it into its group's window", async () => {
   await setSync({ scope: "global" });
-  await until("one news group", async () => ((await groupCount("news")) === 1 ? true : await snap()));
+  await until("w2 tab in news", async () => ((await groupOf("news.test/w2")) === "news" ? true : await snap()));
+  if ((await groupCount("news")) !== 1) throw new Error("count " + (await groupCount("news")));
+});
+await check("a tab torn out of its group stays out, and 'Return to' sends it back", async () => {
+  await setSync({ scope: "window" });
+  const a = await open("https://github.com/home-a");
+  const b = await open("https://github.com/home-b");
+  await until("both in dev", async () => ((await groupOf("github.com/home-b")) === "dev" ? true : await allTabs()));
+  const homeWin = (await allTabs()).find((t) => t.id === a).win;
+  const tornWin = await ev(async (id) => (await chrome.windows.create({ tabId: id })).id, b);
+  await new Promise((r) => setTimeout(r, 1500));
+  const c = await open("https://github.com/home-c", { windowId: tornWin });
+  await new Promise((r) => setTimeout(r, 1500));
+  const t = await allTabs();
+  if (t.find((x) => x.id === b).g !== null || t.find((x) => x.id === c).g !== null) throw new Error(JSON.stringify(t));
+  if ((await groupCount("dev")) !== 1) throw new Error("count " + (await groupCount("dev")));
+
+  const page = await ctx.newPage();
+  await page.goto(`chrome-extension://${extId}/popup.html?tab=${b}`);
+  const button = page.getByRole("button", { name: "Return to dev" });
+  await button.waitFor({ timeout: 4000 });
+  await button.click();
+  await until("b back in dev, in the first window", async () => {
+    const x = (await allTabs()).find((x) => x.id === b);
+    return x.g === "dev" && x.win === homeWin ? true : x;
+  });
+  if (!page.isClosed()) await page.close();
+  await new Promise((r) => setTimeout(r, 1000));
+  if ((await allTabs()).find((x) => x.id === b).g !== "dev") throw new Error("taken back out");
+  if (!(await ev(async (id) => (await chrome.tabs.get(id)).active, b))) throw new Error("not the active tab");
+  // Nothing to offer for a tab already in its group.
+  const again = await ctx.newPage();
+  await again.goto(`chrome-extension://${extId}/popup.html?tab=${b}`);
+  await new Promise((r) => setTimeout(r, 500));
+  const shown = await again.locator("#home").isVisible();
+  await again.close();
+  if (shown) throw new Error("offered to return a tab already in its group");
+  await ev((id) => chrome.windows.remove(id), tornWin);
+});
+await check("when a group closes, a tab left ungrouped in another window gets its group", async () => {
+  await setRules([...RULES, { group: "news", color: "red", pattern: "news.test", subpages: true }, { group: "lone", color: "cyan", pattern: "lone.test", subpages: true }]);
+  const first = await open("https://lone.test/1");
+  await until("lone group", async () => ((await groupOf("lone.test/1")) === "lone" ? true : await allTabs()));
+  const w = await ev(async () => (await chrome.windows.create({ url: "https://lone.test/2" })).id);
+  await new Promise((r) => setTimeout(r, 1500));
+  if ((await groupOf("lone.test/2")) !== null) throw new Error("grouped early");
+  await ev((id) => chrome.tabs.remove(id), first);
+  await until("lone.test/2 grouped", async () => ((await groupOf("lone.test/2")) === "lone" ? true : await allTabs()));
+  await ev((w) => chrome.windows.remove(w), w);
 });
 await check("disabled: new tabs left alone", async () => {
   await setSync({ enabled: false });

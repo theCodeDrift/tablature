@@ -24,7 +24,7 @@ Tablature puts your tabs into tab groups by site, and treats a group's name as i
 
 WHAT IT DOES
 • Rules you can read. Type a site like github.com and pick a group. Bare domains match www too, *.example.com matches every subdomain, and a "subpages" switch covers everything under a path. The first matching rule wins, and a "Test an address" box shows which rule a page would hit.
-• One group per name. Groups with the same name are merged automatically, within each window or across all windows.
+• One group per name. Groups with the same name are merged, and a second group by a name already open in another window is never started: the toolbar button sends the tab to its group instead.
 • Tabs follow your rules both ways. A tab that navigates to a matching site joins its group. A tab that leaves its group's sites leaves the group, and an empty group disappears.
 • Groups at the front. Your groups line up right after pinned tabs, in the order you set.
 • Already-open tabs too. Installing, starting Chrome, opening a window or changing a rule sorts every tab, not only new ones.

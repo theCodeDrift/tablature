@@ -94,9 +94,9 @@
       <label class="row"><input type="checkbox" id="enabled" /> Group tabs automatically</label>
       <label class="row"><input type="checkbox" id="groupsToTop" /> Keep groups at the front of the tab strip, in the order above</label>
       <fieldset class="choices">
-        <legend>Merge same-name groups</legend>
-        <label><input type="radio" name="scope" value="window" /> Within each window</label>
-        <label><input type="radio" name="scope" value="global" /> Across all windows (tabs move between windows)</label>
+        <legend>When a tab's group is already open in another window</legend>
+        <label><input type="radio" name="scope" value="window" /> Leave the tab where it is, ungrouped (the toolbar button can send it to its group)</label>
+        <label><input type="radio" name="scope" value="global" /> Move the tab to its group's window</label>
       </fieldset>
       <div class="actions">
         <button id="sweep" class="secondary">Sort all tabs now</button>

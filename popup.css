@@ -63,3 +63,9 @@ button.link { font: inherit; border: 0; background: none; color: var(--accent); 
 .empty { padding: 16px 14px; color: var(--muted); }
 .empty p { margin: 0 0 8px; }
 .uptodate { color: var(--muted); font-size: 12px; }
+#home {
+  display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+  border-bottom: 1px solid var(--line); background: var(--hover);
+}
+#home[hidden] { display: none; }
+.home-text { flex: 1; }

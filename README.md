@@ -9,7 +9,7 @@ Tablature is a Chrome extension that puts tabs into groups by URL rule and treat
 - **Setup.** Installing opens the settings page at a short setup guide: why Chrome's saved copies of groups pile up on the bookmarks bar, how to reopen and clear them, turning off Chrome's tab group sync where Chrome lists it (with a button to its settings page), and adding groups. Chrome doesn't let extensions read its sync settings, so Tablature can't check this for you.
 - **Already-open tabs.** On install, on browser start, on any new window and on every rule change, it sorts every tab, not only new ones.
 - **Tabs leave groups too.** A tab in one of your groups that moves to a page no rule sends there (another GitHub repo, say) is taken out of the group, and a group that empties disappears. If a rule sends it to a different group, it moves there instead. A link opened in a new tab from a grouped tab lands in that group (Chrome does this), and it leaves the same way once it navigates off the group's pages. Groups you made yourself, tabs you dragged in by hand, and new-tab or `chrome://` pages are left alone.
-- **One group per name.** Same-name groups (case and whitespace ignored) are merged automatically, within each window by default or across all windows if you pick that. An emptied group disappears on its own; Chrome has no delete call for groups.
+- **One group per name.** Same-name groups (case and whitespace ignored) are merged automatically. Tablature doesn't start a second group by a name that's already open in another window: a matching tab there stays where it is, ungrouped, and the toolbar button offers **Return to *group***, which moves it into its group and shows it. When that group closes, those tabs get their own. If you'd rather tabs move to their group's window on their own, pick that on the options page. An emptied group disappears on its own; Chrome has no delete call for groups.
 - **Groups at the front.** Ruled groups sit right after pinned tabs, in the order they first appear in the rules.
 - **More events.** New tabs, URL changes (including single-page-app navigation), tabs dragged between windows, prerender tab swaps, new windows, and groups that get their title late after a session restore.
 - **Manual moves stick.** Drag a tab out of a group by hand and the extension leaves that tab alone until it closes. "Forget manual moves" on the options page resets that.
@@ -102,7 +102,7 @@ npx playwright install chromium   # once
 npm run test:browser
 ```
 
-Loads the extension unpacked in Playwright's Chromium and drives it: sorting already-open tabs, new tabs, navigation (including single-page-app `pushState`), same-name merges, group order, manual moves, the settings page (adding, dragging, renaming, deleting groups and rules, setup steps), sharing between machines and the popup, window vs. global scope, and a service worker restart. Every http(s) request is answered locally, so it needs no network. Set `CHROME=/path/to/chrome` to use another Chromium build.
+Loads the extension unpacked in Playwright's Chromium and drives it: sorting already-open tabs, new tabs, navigation (including single-page-app `pushState`), same-name merges, group order, manual moves, the settings page (adding, dragging, renaming, deleting groups and rules, setup steps), sharing between machines and the popup, tabs whose group is open in another window and **Return to**, and a service worker restart. Every http(s) request is answered locally, so it needs no network. Set `CHROME=/path/to/chrome` to use another Chromium build.
 
 ## Not yet
 
