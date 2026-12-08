@@ -186,18 +186,57 @@ async function placeTab(tab, s, overrides) {
   }
   const want = normTitle(rule.group);
 
-  const query = s.scope === "global" ? {} : { windowId: tab.windowId };
-  const matches = (await chrome.tabGroups.query(query)).filter((g) => normTitle(g.title) === want);
-  const target = matches.find((g) => g.windowId === tab.windowId) ?? matches[0];
+  const matches = (await chrome.tabGroups.query({})).filter((g) => normTitle(g.title) === want);
+  const here = matches.find((g) => g.windowId === tab.windowId);
+  // Global scope moves the tab to its group's window. Otherwise a group open
+  // in another window keeps the tab where it is, ungrouped: a second group by
+  // the same name is what fills the bookmarks bar with saved copies. The
+  // popup offers to send it back.
+  const target = here ?? (s.scope === "global" ? matches[0] : null);
 
   if (target) {
     await groupTabs([tab.id], target.id);
+  } else if (matches.length) {
+    if (tab.groupId !== -1) await ungroupTabs([tab.id]); // in some other group it doesn't belong to
   } else {
     const id = await groupTabs([tab.id], undefined, tab.windowId);
     await retry(() =>
       chrome.tabGroups.update(id, { title: rule.group, ...(rule.color ? { color: rule.color } : {}) }),
     );
   }
+}
+
+// The group a tab belongs in, when that group is open only in another window.
+// Ignores manual moves: the user is asking about this tab.
+async function homeFor(tabId) {
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (!tab || tab.pinned) return null;
+  let currentTitle = null;
+  if (tab.groupId !== -1) {
+    const current = await chrome.tabGroups.get(tab.groupId).catch(() => null);
+    currentTitle = current?.title ?? "";
+  }
+  const s = await getSettings();
+  const rule = placement(s.live, s.groups, tab.url || tab.pendingUrl, currentTitle);
+  if (!rule || rule === "ungroup") return null;
+  const want = normTitle(rule.group);
+  const matches = (await chrome.tabGroups.query({})).filter((g) => normTitle(g.title) === want);
+  if (matches.some((g) => g.windowId === tab.windowId)) return null;
+  const g = matches[0];
+  return g ? { tabId, groupId: g.id, windowId: g.windowId, title: g.title, color: g.color } : null;
+}
+
+// Moves a tab into its group in the other window and shows it there.
+async function returnHome(tabId) {
+  const home = await homeFor(tabId);
+  if (!home) throw new Error("This tab's group isn't open in another window.");
+  await setOverride(tabId, false);
+  ourMoves.set(tabId, Date.now());
+  await retry(() => chrome.tabs.move(tabId, { windowId: home.windowId, index: -1 }));
+  await groupTabs([tabId], home.groupId);
+  await chrome.tabs.update(tabId, { active: true });
+  await chrome.windows.update(home.windowId, { focused: true });
+  return home;
 }
 
 async function mergeDuplicates(s) {
@@ -387,7 +426,9 @@ chrome.tabGroups.onCreated.addListener(() => schedule());
 chrome.tabGroups.onUpdated.addListener(() => schedule()); // restored groups get their title late
 chrome.windows.onCreated.addListener(() => schedule("all"));
 
-chrome.tabGroups.onRemoved.addListener(() => scheduleSnapshot());
+// A group going away (its last tab closed, or its window) may leave tabs in
+// other windows that stayed ungrouped because of it; sort them now.
+chrome.tabGroups.onRemoved.addListener(() => schedule("all"));
 
 chrome.storage.onChanged.addListener((changes, area) => {
   // Settings live in sync storage next to every machine's snapshots. Only a
@@ -410,6 +451,15 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   } else if (msg?.type === "restore") {
     restore(msg).then(
       (n) => reply({ ok: true, opened: n }),
+      (e) => reply({ ok: false, error: String(e?.message ?? e) }),
+    );
+    return true;
+  } else if (msg?.type === "home") {
+    homeFor(msg.tabId).then(reply, () => reply(null));
+    return true;
+  } else if (msg?.type === "returnHome") {
+    returnHome(msg.tabId).then(
+      (home) => reply({ ok: true, home }),
       (e) => reply({ ok: false, error: String(e?.message ?? e) }),
     );
     return true;
