@@ -93,12 +93,15 @@ const setRules = (list) =>
     }
     await chrome.storage.sync.set({ groupList: groups, "rules.n": 1, "rules.0": rules });
   }, list);
-const sweep = async () => {
+// Messages to the service worker have to come from a page: it doesn't receive its own.
+const send = async (msg) => {
   const p = await ctx.newPage();
   await p.goto(`chrome-extension://${extId}/popup.html`);
-  await p.evaluate(() => chrome.runtime.sendMessage({ type: "sweep" }));
+  const r = await p.evaluate((msg) => chrome.runtime.sendMessage(msg), msg);
   await p.close();
+  return r;
 };
+const sweep = () => send({ type: "sweep" });
 
 const RULES = [
   { group: "social", color: "blue", pattern: "*://*.bsky.app/*" },
@@ -427,100 +430,74 @@ await check("rule switch off, delete rule, delete group with its rules", async (
   await page.close();
 });
 
-// 7. Sharing groups between machines.
+// 7. The machines that share these settings.
 const mid = async () => (await ev(() => chrome.storage.local.get("machineId"))).machineId;
 const syncAll = () => ev(() => chrome.storage.sync.get(null));
 
-await check("this machine's named groups are written to sync storage", async () => {
-  await until("snapshot written", async () => {
+await check("this machine records itself in sync storage, and no tabs", async () => {
+  await until("record written", async () => {
     const id = await mid();
     const all = await syncAll();
-    const social = all[`g:${id}:social`];
-    return id && all[`m:${id}`] && social?.tabs.some((t) => t.u === "https://x.com/home") ? true : Object.keys(all);
+    return id && all[`m:${id}`]?.at > 0 ? true : Object.keys(all);
   }, 25000);
+  const keys = Object.keys(await syncAll());
+  if (keys.some((k) => k.startsWith("g:"))) throw new Error("group snapshot written: " + keys);
 });
 
-await check("a closed tab drops out of the synced snapshot", async () => {
-  const id = await open("https://news.test/solo");
-  await until("news group", async () => ((await groupOf("news.test/solo")) === "news" ? true : await allTabs()));
-  await ev(() => chrome.runtime.sendMessage({ type: "snapshotNow" }).catch(() => null));
-  await ev(async (id) => { await chrome.tabs.remove(id); }, id);
-  const m = await mid();
-  // Other news tabs may exist; only check that a removed URL leaves the snapshot.
-  await until("solo gone", async () => {
-    const v = (await syncAll())[`g:${m}:news`];
-    return !v || !v.tabs.some((t) => t.u.includes("news.test/solo")) ? true : v;
-  }, 25000);
+await check("on one machine, the popup lists only it and says how to add another", async () => {
+  const page = await ctx.newPage();
+  await page.goto(`chrome-extension://${extId}/popup.html`);
+  await page.waitForSelector(".machine-list li");
+  const rows = await page.$$eval(".machine-list li", (lis) => lis.map((li) => li.textContent));
+  const text = await page.textContent("#machines");
+  await page.close();
+  if (rows.length !== 1 || !rows[0].endsWith("this machine")) throw new Error(JSON.stringify(rows));
+  if (!text.includes("No other machines yet.") || /null|undefined/.test(text)) throw new Error(text);
 });
 
 const NOW = Date.now();
-const LAPTOP_TABS = [
-  { u: "https://reading.test/1", t: "Long read one" },
-  { u: "https://reading.test/2", t: "Long read two" },
-  { u: "https://x.com/home", t: "Already open here" },
-];
-await check("popup lists another machine's tabs that aren't open here", async () => {
+await check("an older version's group snapshots are cleared: this machine's, and a long-gone machine's", async () => {
+  const m = await mid();
   await setSync({
+    [`g:${m}:social`]: { title: "social", color: "blue", tabs: [{ u: "https://x.com/home", t: "" }], more: 0, at: NOW },
     "m:laptop01": { name: "Laptop", at: NOW - 5 * 60000 },
-    "g:laptop01:reading": { title: "Reading", color: "purple", tabs: LAPTOP_TABS, more: 0, at: NOW },
+    "g:laptop01:reading": { title: "Reading", color: "purple", tabs: [], more: 0, at: NOW },
     "m:gone0001": { name: "Old desktop", at: NOW - 45 * 86400000 },
     "g:gone0001:x": { title: "x", color: "grey", tabs: [{ u: "https://gone.test/", t: "" }], more: 0, at: 0 },
   });
-  const page = await ctx.newPage();
-  await page.setViewportSize({ width: 360, height: 420 });
-  await page.goto(`chrome-extension://${extId}/popup.html`);
-  await page.waitForSelector(".machine");
-  const text = await page.textContent("#machines");
-  for (const want of ["Laptop", "Reading", "2 of 3 not open here", "Open 2"]) {
-    if (!text.includes(want)) throw new Error(`missing "${want}" in: ${text}`);
-  }
-  if (text.includes("Old desktop")) throw new Error("stale machine shown");
-  if (process.env.SCREENSHOTS) {
-    await page.click(".group summary .name");
-    await page.screenshot({ path: path.join(process.env.SCREENSHOTS, "popup.png") });
-  }
-  await page.close();
-});
-
-await check("'Open' brings them into a same-name group here, not marked as manual moves", async () => {
-  const page = await ctx.newPage();
-  await page.goto(`chrome-extension://${extId}/popup.html`);
-  await page.click("button.open");
-  await until("reading group", async () =>
-    (await groupOf("reading.test/1")) === "Reading" && (await groupOf("reading.test/2")) === "Reading" ? true : await allTabs(),
-  );
-  await page.waitForFunction(() => document.body.textContent.includes("Everything in its groups is open here."));
-  const color = await ev(async () => (await chrome.tabGroups.query({ title: "Reading" }))[0]?.color);
-  if (color !== "purple") throw new Error("color " + color);
-  const ids = (await allTabs()).filter((t) => t.url?.includes("reading.test")).map((t) => t.id);
-  const { overrides = [] } = await ev(() => chrome.storage.session.get("overrides"));
-  if (ids.some((id) => overrides.includes(id))) throw new Error("restored tabs flagged as manual moves");
-  await page.close();
-});
-
-await check("the open popup updates when a missing tab is opened, keeping expanded groups expanded", async () => {
-  await setSync({
-    "g:laptop01:later": { title: "Later", color: "cyan", tabs: [{ u: "https://later.test/1", t: "" }, { u: "https://later.test/2", t: "" }], more: 0, at: NOW },
-  });
-  const page = await ctx.newPage();
-  await page.goto(`chrome-extension://${extId}/popup.html`);
-  await page.waitForFunction(() => document.body.textContent.includes("2 of 2 not open here"));
-  await page.click("details.group summary .name");
-  await open("https://later.test/1");
-  await page.waitForFunction(() => document.body.textContent.includes("1 of 2 not open here"), null, { timeout: 10000 });
-  if (!(await page.$("details.group[open]"))) throw new Error("expanded group collapsed on redraw");
-  await page.close();
-});
-
-await check("machines unseen for 30 days are pruned", async () => {
-  await ev(() => chrome.runtime.sendMessage({ type: "snapshotNow" }).catch(() => null));
-  await until("pruned", async () => {
+  await send({ type: "presenceNow" });
+  await until("cleared", async () => {
     const all = await syncAll();
-    return !("m:gone0001" in all) && !("g:gone0001:x" in all) && "m:laptop01" in all ? true : Object.keys(all);
+    const ok = !(`g:${m}:social` in all) && !("m:gone0001" in all) && !("g:gone0001:x" in all) && "m:laptop01" in all;
+    return ok ? true : Object.keys(all);
   }, 25000);
 });
 
-await check("turning sharing off removes this machine from sync storage", async () => {
+await check("popup lists the machines with these rules and when each was last seen", async () => {
+  await setSync({ "m:desk0001": { name: "Desk", at: NOW - 3 * 86400000 } });
+  const page = await ctx.newPage();
+  await page.setViewportSize({ width: 360, height: 420 });
+  await page.goto(`chrome-extension://${extId}/popup.html`);
+  await page.waitForSelector(".machine-list li:nth-child(3)");
+  const rows = await page.$$eval(".machine-list li", (lis) => lis.map((li) => li.textContent));
+  const want = [/this machine$/, /^Laptop.*seen 5 min ago$/, /^Desk.*seen 3 d ago$/];
+  if (rows.length !== 3 || want.some((re, i) => !re.test(rows[i]))) throw new Error(JSON.stringify(rows));
+  const text = await page.textContent("body");
+  if (/Old desktop|Reading|null|undefined/.test(text)) throw new Error("shows more than machines: " + text);
+  if (process.env.SCREENSHOTS) await page.screenshot({ path: path.join(process.env.SCREENSHOTS, "popup.png") });
+  await page.close();
+});
+
+await check("the open popup updates when another machine checks in", async () => {
+  const page = await ctx.newPage();
+  await page.goto(`chrome-extension://${extId}/popup.html`);
+  await page.waitForSelector(".machine-list li:nth-child(3)");
+  await setSync({ "m:desk0001": { name: "Desk", at: Date.now() } });
+  await page.waitForFunction(() => [...document.querySelectorAll(".machine-list li")].some((li) => /^Desk.*seen just now$/.test(li.textContent)), null, { timeout: 5000 });
+  await page.close();
+});
+
+await check("turning the listing off removes this machine from sync storage", async () => {
   const m = await mid();
   await ev(() => chrome.storage.local.set({ shareTabs: false }));
   await until("own keys gone", async () => {
@@ -609,7 +586,19 @@ await check("a group whose last tab navigates away disappears", async () => {
   await until("solo gone", async () => ((await groupCount("solo")) === 0 ? true : await allTabs()));
 });
 await check("groups not in the groups list keep tabs no rule matches", async () => {
-  if ((await groupOf("reading.test/1")) !== "Reading") throw new Error(String(await groupOf("reading.test/1")));
+  const id = await open("https://reading.test/1");
+  await new Promise((r) => setTimeout(r, 800));
+  await ev(async (id) => {
+    const g = await chrome.tabs.group({ tabIds: [id] });
+    await chrome.tabGroups.update(g, { title: "Reading", color: "purple" });
+  }, id);
+  // Not a manual move: that would keep the tab where it is on its own.
+  await new Promise((r) => setTimeout(r, 800));
+  await send({ type: "clearOverrides" });
+  await new Promise((r) => setTimeout(r, 800));
+  await ev((id) => chrome.tabs.update(id, { url: "https://reading.test/2" }), id);
+  await new Promise((r) => setTimeout(r, 1500));
+  if ((await groupOf("reading.test/2")) !== "Reading") throw new Error(String(await groupOf("reading.test/2")));
 });
 await check("a tab dragged into a group by hand stays there when it navigates", async () => {
   const id = await open("https://elsewhere.test/hand");
@@ -627,20 +616,6 @@ await check("a tab dragged into a group by hand stays there when it navigates", 
   const g = (await allTabs()).find((t) => t.id === id).g;
   if (g !== "dev") throw new Error("moved to " + g);
 });
-await check("'Open' from another machine keeps a hand-placed tab in its group", async () => {
-  const page = await ctx.newPage();
-  await page.goto(`chrome-extension://${extId}/popup.html`);
-  const r = await page.evaluate(() =>
-    chrome.runtime.sendMessage({ type: "restore", urls: ["https://elsewhere.test/from-laptop"], title: "social", color: "blue" }),
-  );
-  await page.close();
-  if (!r?.ok) throw new Error(JSON.stringify(r));
-  await until("in social", async () => ((await groupOf("elsewhere.test/from-laptop")) === "social" ? true : await allTabs()));
-  await new Promise((r) => setTimeout(r, 1500));
-  const g = await groupOf("elsewhere.test/from-laptop");
-  if (g !== "social") throw new Error("taken out: " + g);
-});
-
 // 10. Service worker restart: logic still works after the worker is stopped.
 await check("works after service worker restart", async () => {
   await setSync({ enabled: true });

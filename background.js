@@ -1,5 +1,5 @@
-import { groupOrder, isGroupable, matchRule, normTitle, placement, planMerges, planOrder } from "./lib.js";
-import { buildItems, collectGroups, groupPrefix, itemBytes, machineKey, planWrite, readMachines } from "./sync.js";
+import { groupOrder, matchRule, normTitle, placement, planMerges, planOrder } from "./lib.js";
+import { groupPrefix, machineKey, planPresence, readMachines } from "./sync.js";
 
 import { isSettingsKey, loadSettings } from "./settings.js";
 
@@ -22,7 +22,7 @@ let timer = null;
 let chain = Promise.resolve();
 
 function schedule(tabId) {
-  scheduleSnapshot();
+  schedulePresence();
   if (tabId === "all") pending.all = true;
   else if (typeof tabId === "number") pending.tabs.add(tabId);
   clearTimeout(timer);
@@ -285,18 +285,16 @@ async function orderGroups(s) {
 }
 
 // ---------------------------------------------------------------------------
-// Sharing groups between machines. Each machine keeps its own snapshot of its
-// named groups in chrome.storage.sync (see sync.js); the popup offers to open
-// what other machines have and this one doesn't. Nothing opens or closes on
-// its own.
+// Machines sharing these settings. Groups and rules reach every machine through
+// chrome.storage.sync on their own; each machine also keeps a small record
+// there (its name and when it was last seen) so the popup can list them.
 
-const SNAP_DEBOUNCE = 3000;
-const SNAP_MIN_INTERVAL = 15000; // sync allows ~120 writes a minute; stay far under
-const RESTORE_GRACE = 20000; // let a session restore settle before snapshotting
+const PRESENCE_DEBOUNCE = 3000;
+const PRESENCE_MIN_INTERVAL = 15000; // sync allows ~120 writes a minute; stay far under
 
-let snapTimer = null;
-let lastSnapAt = 0;
-let snapChain = Promise.resolve();
+let presenceTimer = null;
+let lastPresenceAt = 0;
+let presenceChain = Promise.resolve();
 
 async function getMachine() {
   let { machineId, machineName, shareTabs = true } = await chrome.storage.local.get(["machineId", "machineName", "shareTabs"]);
@@ -309,66 +307,31 @@ async function getMachine() {
     const label = { mac: "Mac", win: "Windows", linux: "Linux", cros: "ChromeOS", android: "Android" }[os] ?? os;
     machineName = `${label} ${machineId.slice(0, 4)}`;
   }
+  // shareTabs keeps its old storage name so nobody's choice is reset; it now
+  // means "list this machine on my other computers".
   return { machineId, machineName, shareTabs };
 }
 
-function scheduleSnapshot(delay = SNAP_DEBOUNCE) {
-  clearTimeout(snapTimer);
-  const wait = Math.max(delay, lastSnapAt + SNAP_MIN_INTERVAL - Date.now());
-  snapTimer = setTimeout(() => {
-    snapChain = snapChain.then(snapshot).catch((e) => console.warn("[tablature] snapshot", e));
+function schedulePresence(delay = PRESENCE_DEBOUNCE) {
+  clearTimeout(presenceTimer);
+  const wait = Math.max(delay, lastPresenceAt + PRESENCE_MIN_INTERVAL - Date.now());
+  presenceTimer = setTimeout(() => {
+    presenceChain = presenceChain.then(updatePresence).catch((e) => console.warn("[tablature] presence", e));
   }, wait);
 }
 
-async function snapshot() {
-  const { startedAt = 0 } = await chrome.storage.session.get("startedAt");
-  const sinceStart = Date.now() - startedAt;
-  if (sinceStart < RESTORE_GRACE) return scheduleSnapshot(RESTORE_GRACE - sinceStart);
-
+// Marks this machine as seen (at most hourly), and clears out what no machine
+// needs: records of machines gone for 30 days, and old group snapshots.
+async function updatePresence() {
   const { machineId, machineName, shareTabs } = await getMachine();
   const all = await chrome.storage.sync.get(null);
   const now = Date.now();
   const { stale } = readMachines(all, machineId, now);
-
-  const mine = Object.keys(all).filter((k) => k === machineKey(machineId) || k.startsWith(groupPrefix(machineId)));
-  if (!shareTabs) {
-    if (mine.length || stale.length) await chrome.storage.sync.remove([...mine, ...stale]);
-    lastSnapAt = Date.now();
-    return;
-  }
-
-  const [tabs, groups] = await Promise.all([chrome.tabs.query({}), chrome.tabGroups.query({})]);
-  const othersBytes = Object.entries(all)
-    .filter(([k]) => !mine.includes(k) && !stale.includes(k))
-    .reduce((n, [k, v]) => n + itemBytes(k, v), 0);
-  const next = buildItems(machineId, machineName, collectGroups(tabs, groups), now, othersBytes);
-  const { set, remove } = planWrite(machineId, all, next, now);
-
-  if (remove.length || stale.length) await chrome.storage.sync.remove([...remove, ...stale]);
-  if (set) await chrome.storage.sync.set(set);
-  lastSnapAt = Date.now();
-}
-
-// Opens another machine's tabs here, into the same-name group in this window.
-async function restore({ urls, title, color, windowId }) {
-  const win = windowId ?? (await chrome.windows.getLastFocused({ windowTypes: ["normal"] })).id;
-  const created = [];
-  for (const url of urls.filter(isGroupable)) created.push(await chrome.tabs.create({ url, windowId: win, active: false }));
-  const ids = created.map((t) => t.id);
-  if (!ids.length) return 0;
-  // A tab put in this group by hand on the other machine would be taken
-  // straight back out of it here; treat it as the manual move it was there.
-  const s = await getSettings();
-  const handPlaced = created.filter((t) => placement(s.live, s.groups, t.url || t.pendingUrl, title) === "ungroup");
-  if (handPlaced.length) await updateOverrides((set) => handPlaced.forEach((t) => set.add(t.id)));
-  const existing = (await chrome.tabGroups.query({ windowId: win })).find((g) => normTitle(g.title) === normTitle(title));
-  if (existing) {
-    await groupTabs(ids, existing.id);
-  } else {
-    const id = await groupTabs(ids, undefined, win);
-    await retry(() => chrome.tabGroups.update(id, { title, ...(color ? { color } : {}) }));
-  }
-  return ids.length;
+  const { set, remove } = planPresence(machineId, machineName, all, now);
+  const mine = shareTabs ? remove : Object.keys(all).filter((k) => k === machineKey(machineId) || k.startsWith(groupPrefix(machineId)));
+  if (mine.length || stale.length) await chrome.storage.sync.remove([...mine, ...stale]);
+  if (shareTabs && set) await chrome.storage.sync.set(set);
+  lastPresenceAt = Date.now();
 }
 
 // A group renamed or recolored in settings: change the open groups to match,
@@ -407,14 +370,10 @@ chrome.tabs.onCreated.addListener((tab) => {
 });
 chrome.tabs.onUpdated.addListener((tabId, info) => {
   if (info.url || info.pinned === false) schedule(tabId); // also fires for SPA pushState
-  if ("groupId" in info) {
-    noteGroupChange(tabId, info.groupId);
-    scheduleSnapshot();
-  }
+  if ("groupId" in info) noteGroupChange(tabId, info.groupId);
 });
 chrome.tabs.onAttached.addListener((tabId) => schedule(tabId)); // dragged to another window
 chrome.tabs.onRemoved.addListener((tabId) => {
-  scheduleSnapshot();
   ourMoves.delete(tabId);
   bornInGroup.delete(tabId);
   tries.delete(tabId);
@@ -431,7 +390,7 @@ chrome.windows.onCreated.addListener(() => schedule("all"));
 chrome.tabGroups.onRemoved.addListener(() => schedule("all"));
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  // Settings live in sync storage next to every machine's snapshots. Only a
+  // Settings live in sync storage next to every machine's record. Only a
   // settings change should re-sort everything.
   if (area === "sync" && Object.keys(changes).some(isSettingsKey)) {
     settingsCache = null;
@@ -441,19 +400,13 @@ chrome.storage.onChanged.addListener((changes, area) => {
       .catch((e) => console.warn("[tablature]", e));
     schedule("all");
   }
-  if (area === "local" && ("shareTabs" in changes || "machineName" in changes)) scheduleSnapshot(0);
+  if (area === "local" && ("shareTabs" in changes || "machineName" in changes)) schedulePresence(0);
 });
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (msg?.type === "sweep") {
     schedule("all");
     reply({ ok: true });
-  } else if (msg?.type === "restore") {
-    restore(msg).then(
-      (n) => reply({ ok: true, opened: n }),
-      (e) => reply({ ok: false, error: String(e?.message ?? e) }),
-    );
-    return true;
   } else if (msg?.type === "home") {
     homeFor(msg.tabId).then(reply, () => reply(null));
     return true;
@@ -466,9 +419,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   } else if (msg?.type === "machine") {
     getMachine().then(reply, () => reply(null));
     return true;
-  } else if (msg?.type === "snapshotNow") {
-    lastSnapAt = 0;
-    snapChain = snapChain.then(snapshot).then(
+  } else if (msg?.type === "presenceNow") {
+    lastPresenceAt = 0;
+    presenceChain = presenceChain.then(updatePresence).then(
       () => reply({ ok: true }),
       (e) => reply({ ok: false, error: String(e?.message ?? e) }),
     );

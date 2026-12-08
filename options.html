@@ -38,7 +38,7 @@
           Some versions of Chrome sync saved groups to your other computers, which brings back copies of groups
           Tablature has merged. If your sync settings list <em>Saved tab groups</em> (or <em>Tab groups</em>),
           turn it off. Newer versions don't list it on its own, and turning off <em>History and tabs</em> doesn't
-          stop this computer saving its own copies. Tablature shares groups its own way, so Chrome's sync isn't needed.
+          stop this computer saving its own copies. Tablature syncs its own groups and rules, so Chrome's tab group sync isn't needed.
           <div class="actions"><button id="openSync" class="secondary">Open Chrome sync settings</button></div>
           <p class="note">Chrome doesn't let extensions read this setting, so Tablature can't check it for you.</p>
         </li>
@@ -108,10 +108,10 @@
     <section class="card">
       <h2>This machine</h2>
       <p class="help">
-        Tablature shares each named group's tabs with your other computers through Chrome sync. The toolbar
-        button offers to open the ones you don't have here. Nothing opens or closes on its own.
+        Your groups and rules reach every computer signed into this Chrome profile through Chrome sync. The
+        toolbar button lists the computers that have them, and when each was last seen.
       </p>
-      <label class="row"><input type="checkbox" id="shareTabs" /> Share this machine's groups</label>
+      <label class="row"><input type="checkbox" id="shareTabs" /> List this machine on my other computers</label>
       <label class="row">Name shown on other machines <input type="text" id="machineName" maxlength="40" /></label>
       <p class="help"><button id="showSetup" class="link">Show setup steps again</button></p>
     </section>

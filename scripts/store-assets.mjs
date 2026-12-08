@@ -1,7 +1,7 @@
 // Renders the Chrome Web Store images into store/: three 1280x800
 // screenshots, the 440x280 small promo tile and the 1400x560 marquee tile. The settings page and popup
 // shots come from the real extension, loaded in Playwright's Chromium with
-// sample groups, rules and another machine's snapshot.
+// sample groups, rules and two other machines.
 //
 //   npm run store:assets      (CHROME=/path/to/chrome to pick a build)
 import { chromium } from "playwright";
@@ -44,21 +44,7 @@ await sw.evaluate(async () => {
     "rules.n": 1,
     "rules.0": rules,
     "m:laptop01": { name: "Work laptop", at: now - 4 * 60000 },
-    "g:laptop01:reading": {
-      title: "Reading", color: "purple", more: 0, at: now,
-      tabs: [
-        { u: "https://news.ycombinator.com/item?id=1", t: "Show HN: A tiny database in 500 lines" },
-        { u: "https://essays.medium.com/on-tabs", t: "Why we never close our tabs" },
-        { u: "https://news.ycombinator.com/item?id=2", t: "Ask HN: How do you organize research?" },
-      ],
-    },
-    "g:laptop01:code": {
-      title: "Code", color: "green", more: 0, at: now,
-      tabs: [
-        { u: "https://github.com/example/app/pull/42", t: "Add offline mode #42" },
-        { u: "https://github.com/example/app/issues", t: "Issues · example/app" },
-      ],
-    },
+    "m:travel01": { name: "Travel laptop", at: now - 2 * 86400000 },
   });
   await chrome.storage.local.set({ machineName: "Home desktop", setupDone: true });
 });
@@ -83,8 +69,7 @@ await opt.close();
 const pop = await ctx.newPage();
 await pop.setViewportSize({ width: 360, height: 600 });
 await pop.goto(`chrome-extension://${extId}/popup.html`);
-await pop.waitForSelector(".machine");
-for (const s of await pop.$$(".group summary .name")) await s.click();
+await pop.waitForSelector(".machine-list li:nth-child(3)");
 const h = await pop.evaluate(() => Math.ceil(document.querySelector("footer").getBoundingClientRect().bottom) + 8);
 const popupPng = await shot(pop, { clip: { x: 0, y: 0, width: 360, height: Math.min(h, 600) } });
 await pop.close();
@@ -138,7 +123,7 @@ const img = (b64, w) => `<div class="shot"><img src="data:image/png;base64,${b64
 const screens = [
   ["screenshot-1-strip.png", frame("One group per name", "Tabs go to the group their site belongs in, duplicates merge, and your groups line up at the front of the tab strip.", stripVisual)],
   ["screenshot-2-rules.png", frame("Rules you can read", "Type a site like github.com, pick a group. The first matching rule wins, and a tab that leaves its site leaves the group.", img(settingsPng, 620))],
-  ["screenshot-3-machines.png", frame("Your groups on every computer", "See the tabs your other computers have in each group, and open them here in one click. Nothing opens or closes on its own.", img(popupPng, 400))],
+  ["screenshot-3-machines.png", frame("The same rules on every computer", "Groups and rules sync through your Chrome profile. The toolbar button shows which computers have them, and when each was last seen.", img(popupPng, 400))],
 ];
 
 const page = await ctx.newPage();
