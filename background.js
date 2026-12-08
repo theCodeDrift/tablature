@@ -44,10 +44,43 @@ async function flush() {
     ? await chrome.tabs.query({})
     : (await Promise.all(ids.map((id) => chrome.tabs.get(id).catch(() => null)))).filter(Boolean);
 
+  // Chrome only groups tabs in normal windows; popups and installed apps are
+  // left alone.
+  const normal = new Set((await chrome.windows.getAll({ windowTypes: ["normal"] })).map((w) => w.id));
   const overrides = await getOverrides();
-  for (const tab of tabs) await placeTab(tab, s, overrides);
-  await mergeDuplicates(s);
-  if (s.groupsToTop) await orderGroups(s);
+  const failed = [];
+  for (const tab of tabs) {
+    if (!normal.has(tab.windowId)) continue;
+    // One tab failing (closed mid-pass, say) must not leave the rest unsorted
+    // or skip merging duplicate groups.
+    try {
+      await placeTab(tab, s, overrides);
+      tries.delete(tab.id);
+    } catch (e) {
+      console.warn("[tablature] could not place tab", tab.id, tab.url || tab.pendingUrl, e);
+      failed.push(tab.id);
+    }
+  }
+  await mergeDuplicates(s).catch((e) => console.warn("[tablature] merging groups", e));
+  if (s.groupsToTop) await orderGroups(s).catch((e) => console.warn("[tablature] ordering groups", e));
+  retryLater(failed);
+}
+
+// A tab that failed gets a few more tries, a moment later.
+const RETRY_DELAY = 1000;
+const MAX_TRIES = 3;
+const tries = new Map();
+
+function retryLater(failed) {
+  for (const id of failed) {
+    const n = (tries.get(id) ?? 0) + 1;
+    if (n >= MAX_TRIES) {
+      tries.delete(id);
+      continue;
+    }
+    tries.set(id, n);
+    setTimeout(() => schedule(id), RETRY_DELAY);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -179,7 +212,12 @@ async function mergeDuplicates(s) {
 
   for (const { keep, absorb } of planMerges(groups, s.scope)) {
     const tabIds = tabs.filter((t) => absorb.includes(t.groupId)).map((t) => t.id);
-    if (tabIds.length) await groupTabs(tabIds, keep); // emptied groups vanish on their own
+    if (!tabIds.length) continue;
+    try {
+      await groupTabs(tabIds, keep); // emptied groups vanish on their own
+    } catch (e) {
+      console.warn("[tablature] could not merge into group", keep, e);
+    }
   }
 }
 
@@ -340,6 +378,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   scheduleSnapshot();
   ourMoves.delete(tabId);
   bornInGroup.delete(tabId);
+  tries.delete(tabId);
   setOverride(tabId, false);
 });
 chrome.tabs.onReplaced.addListener((added) => schedule(added)); // prerender swaps

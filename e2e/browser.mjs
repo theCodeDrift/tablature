@@ -220,6 +220,24 @@ await check("same-name groups merge (case/space-insensitive)", async () => {
   if (!t.filter((x) => x.url?.includes("example.net")).every((x) => x.gid === sid)) throw new Error(JSON.stringify(t));
 });
 
+// A tab Chrome won't let us group (here, one in a popup window) must not stop
+// the rest of a sweep: tabs after it still get sorted.
+await check("a tab that can't be grouped doesn't stop the others from being sorted", async () => {
+  await setSync({ enabled: false });
+  const wins = await ev(async () => {
+    const popup = await chrome.windows.create({ url: "https://x.com/in-popup", type: "popup" });
+    const normal = await chrome.windows.create({ url: "https://github.com/after-popup" });
+    return [popup.id, normal.id];
+  });
+  await new Promise((r) => setTimeout(r, 800));
+  await setSync({ enabled: true });
+  try {
+    await until("tab after the popup grouped", async () => ((await groupOf("github.com/after-popup")) === "dev" ? true : await allTabs()));
+  } finally {
+    await ev((ids) => Promise.all(ids.map((id) => chrome.windows.remove(id))), wins);
+  }
+});
+
 // 4. Order: ruled groups right after pinned tabs, in rule order.
 await check("ruled groups sit after pinned tabs, in rule order", async () => {
   await open("https://pinned.test/", { pinned: true });
